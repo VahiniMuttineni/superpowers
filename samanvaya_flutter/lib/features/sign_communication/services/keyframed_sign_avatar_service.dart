@@ -1,0 +1,380 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import '../models/isl_animation_clip.dart';
+import '../models/sign_avatar_playback_state.dart';
+import '../models/sign_token.dart';
+import 'isl_animation_loader.dart';
+import 'sign_avatar_renderer_adapter.dart';
+import 'sign_avatar_service.dart';
+import 'sign_communication_exceptions.dart';
+import 'temporary_humanoid_glb_fixture.dart';
+
+/// Phase 2B [SignAvatarService] driving sequential keyframed ISL playback
+/// through a [SignAvatarRendererAdapter] while explicitly handling unsupported
+/// words, neutral resets between signs, pause/resume/stop, and accessible errors.
+class KeyframedSignAvatarService implements SignAvatarService {
+  KeyframedSignAvatarService({
+    required this._rendererAdapter,
+    this._animationLoader = const IslAnimationLoader(),
+    this.avatarAssetPath = TemporaryHumanoidGlbFixture.assetPath,
+    this.defaultPoseAssetPath = 'assets/sign_animations/default_pose.json',
+    List<String>? supportedVocabulary,
+    this.unsupportedHoldDuration = const Duration(milliseconds: 900),
+    this.interSignPause = const Duration(milliseconds: 150),
+    this.reduceMotion = false,
+    IslAnimationClip? preloadedDefaultPose,
+  }) : _supportedVocabulary = List.unmodifiable(
+         supportedVocabulary ?? const ['HOME', 'PERSON', 'TIME', 'YOU'],
+       ),
+       _defaultPose = preloadedDefaultPose;
+
+  final SignAvatarRendererAdapter _rendererAdapter;
+  final IslAnimationLoader _animationLoader;
+  final String avatarAssetPath;
+  final String defaultPoseAssetPath;
+  final List<String> _supportedVocabulary;
+  final Duration unsupportedHoldDuration;
+  final Duration interSignPause;
+  bool reduceMotion;
+
+  final ValueNotifier<SignAvatarPlaybackState> _playbackState =
+      ValueNotifier<SignAvatarPlaybackState>(
+        const SignAvatarPlaybackState.idle(),
+      );
+
+  final Map<String, IslAnimationClip> _clipCache = {};
+  IslAnimationClip? _defaultPose;
+  bool _isPreloaded = false;
+  bool _isPaused = false;
+  bool _disposed = false;
+  int _runId = 0;
+  Completer<void>? _pauseCompleter;
+
+  @override
+  List<String> get supportedVocabulary => _supportedVocabulary;
+
+  @override
+  ValueListenable<SignAvatarPlaybackState> get playbackState => _playbackState;
+
+  bool get isRendererReady => _rendererAdapter.isReady;
+
+  /// Checks whether the bundled default-pose animation asset exists and parses
+  /// cleanly in the active [AssetBundle].
+  Future<bool> hasAvailableClipPack() async {
+    if (_defaultPose != null) {
+      return true;
+    }
+    return _animationLoader.hasAsset(defaultPoseAssetPath);
+  }
+
+  /// Optional live 3D WebView/WebGL viewport widget from the active renderer.
+  Widget? buildRendererView({Key? key}) => _rendererAdapter.buildView(key: key);
+
+  @override
+  Future<void> preloadAssets() async {
+    if (_disposed) {
+      return;
+    }
+    _emit(
+      const SignAvatarPlaybackState(status: SignAvatarPlaybackStatus.loading),
+    );
+    try {
+      final defaultPose =
+          _defaultPose ?? await _animationLoader.loadClip(defaultPoseAssetPath);
+      _defaultPose = defaultPose;
+      await _rendererAdapter.initialize(
+        avatarAssetPath: avatarAssetPath,
+        defaultPose: defaultPose,
+      );
+      _isPreloaded = true;
+      _emit(const SignAvatarPlaybackState.idle());
+    } on SignCommunicationServiceException catch (e) {
+      _isPreloaded = false;
+      final normalizedMessage = e.message.contains(defaultPoseAssetPath)
+          ? 'Bundled ISL keyframe animations are unavailable '
+                '("$defaultPoseAssetPath" missing or excluded pending licensing verification).'
+          : e.message;
+      _emit(
+        SignAvatarPlaybackState(
+          status: SignAvatarPlaybackStatus.error,
+          errorMessage: normalizedMessage,
+          isUnavailable: e.isUnavailable || normalizedMessage != e.message,
+        ),
+      );
+      if (normalizedMessage != e.message) {
+        throw SignCommunicationServiceException(
+          normalizedMessage,
+          isUnavailable: true,
+        );
+      }
+      rethrow;
+    } catch (e) {
+      _isPreloaded = false;
+      final message = 'Failed to initialize 3D ISL avatar renderer: $e';
+      _emit(
+        SignAvatarPlaybackState(
+          status: SignAvatarPlaybackStatus.error,
+          errorMessage: message,
+          isUnavailable: true,
+        ),
+      );
+      throw SignCommunicationServiceException(message, isUnavailable: true);
+    }
+  }
+
+  @override
+  Future<void> playSequence(List<SignToken> tokens) async {
+    if (_disposed) {
+      return;
+    }
+
+    // Cancel any active sequence so multiple calls never overlap animations.
+    final activeRun = ++_runId;
+    _releasePauseGate();
+    await _rendererAdapter.stop();
+
+    if (_disposed || activeRun != _runId) {
+      return;
+    }
+
+    if (tokens.isEmpty) {
+      _emit(
+        const SignAvatarPlaybackState(
+          status: SignAvatarPlaybackStatus.completed,
+          progress: 1.0,
+        ),
+      );
+      return;
+    }
+
+    if (!_isPreloaded || !_rendererAdapter.isReady) {
+      try {
+        await preloadAssets();
+      } catch (_) {
+        // Error state already emitted by preloadAssets(); keep fallback safe.
+        return;
+      }
+      if (_disposed || activeRun != _runId) {
+        return;
+      }
+    }
+
+    final defaultPose = _defaultPose;
+    if (defaultPose != null) {
+      await _rendererAdapter.resetToNeutral(defaultPose);
+    }
+
+    for (var i = 0; i < tokens.length; i++) {
+      await _waitIfPaused(activeRun);
+      if (_disposed || activeRun != _runId) {
+        return;
+      }
+
+      final token = tokens[i];
+      final progress = (i + 1) / tokens.length;
+
+      // Never silently skip unsupported words; surface explicit fallback.
+      final assetPath = token.assetPath?.trim() ?? '';
+      if (!token.isSupported || assetPath.isEmpty) {
+        _emit(
+          SignAvatarPlaybackState(
+            status: SignAvatarPlaybackStatus.unsupportedFallback,
+            activeToken: token,
+            progress: progress,
+            activeIndex: i,
+            totalTokens: tokens.length,
+          ),
+        );
+        if (unsupportedHoldDuration > Duration.zero) {
+          await Future<void>.delayed(unsupportedHoldDuration);
+        }
+        await _waitIfPaused(activeRun);
+        if (_disposed || activeRun != _runId) {
+          return;
+        }
+        continue;
+      }
+
+      try {
+        final clip = await _loadOrGetClip(assetPath);
+        if (_disposed || activeRun != _runId) {
+          return;
+        }
+
+        _emit(
+          SignAvatarPlaybackState(
+            status: SignAvatarPlaybackStatus.playing,
+            activeToken: token,
+            progress: progress,
+            activeIndex: i,
+            totalTokens: tokens.length,
+          ),
+        );
+
+        await _rendererAdapter.playClip(clip, reduceMotion: reduceMotion);
+        await _waitIfPaused(activeRun);
+        if (_disposed || activeRun != _runId) {
+          return;
+        }
+
+        if (defaultPose != null) {
+          await _rendererAdapter.resetToNeutral(defaultPose);
+        }
+        if (i + 1 < tokens.length && interSignPause > Duration.zero) {
+          await Future<void>.delayed(interSignPause);
+        }
+      } on SignCommunicationServiceException catch (e) {
+        if (_disposed || activeRun != _runId) {
+          return;
+        }
+        _emit(
+          SignAvatarPlaybackState(
+            status: SignAvatarPlaybackStatus.error,
+            activeToken: token,
+            progress: progress,
+            activeIndex: i,
+            totalTokens: tokens.length,
+            errorMessage: e.message,
+            isUnavailable: e.isUnavailable,
+          ),
+        );
+        return;
+      } catch (e) {
+        if (_disposed || activeRun != _runId) {
+          return;
+        }
+        _emit(
+          SignAvatarPlaybackState(
+            status: SignAvatarPlaybackStatus.error,
+            activeToken: token,
+            progress: progress,
+            activeIndex: i,
+            totalTokens: tokens.length,
+            errorMessage: 'Playback failed for "${token.gloss}": $e',
+          ),
+        );
+        return;
+      }
+    }
+
+    if (!_disposed && activeRun == _runId) {
+      _emit(
+        SignAvatarPlaybackState(
+          status: SignAvatarPlaybackStatus.completed,
+          activeToken: tokens.last,
+          progress: 1.0,
+          activeIndex: tokens.length - 1,
+          totalTokens: tokens.length,
+        ),
+      );
+    }
+  }
+
+  Future<IslAnimationClip> _loadOrGetClip(String assetPath) async {
+    final cached = _clipCache[assetPath];
+    if (cached != null) {
+      return cached;
+    }
+    final loaded = await _animationLoader.loadClip(assetPath);
+    _clipCache[assetPath] = loaded;
+    return loaded;
+  }
+
+  @override
+  Future<void> pause() async {
+    if (_disposed) {
+      return;
+    }
+    final current = _playbackState.value;
+    if (current.status != SignAvatarPlaybackStatus.playing &&
+        current.status != SignAvatarPlaybackStatus.unsupportedFallback) {
+      return;
+    }
+    _isPaused = true;
+    _pauseCompleter ??= Completer<void>();
+    await _rendererAdapter.pause();
+    _emit(current.copyWith(status: SignAvatarPlaybackStatus.paused));
+  }
+
+  @override
+  Future<void> resume() async {
+    if (_disposed || !_isPaused) {
+      return;
+    }
+    final current = _playbackState.value;
+    final token = current.activeToken;
+    final hasClip =
+        token != null &&
+        token.isSupported &&
+        (token.assetPath?.trim().isNotEmpty ?? false);
+    await _rendererAdapter.resume();
+    _releasePauseGate();
+    _emit(
+      current.copyWith(
+        status: hasClip
+            ? SignAvatarPlaybackStatus.playing
+            : SignAvatarPlaybackStatus.unsupportedFallback,
+      ),
+    );
+  }
+
+  @override
+  Future<void> stop() async {
+    _runId++;
+    _releasePauseGate();
+    await _rendererAdapter.stop();
+    final defaultPose = _defaultPose;
+    if (defaultPose != null && _rendererAdapter.isReady) {
+      await _rendererAdapter.resetToNeutral(defaultPose);
+    }
+    _emit(const SignAvatarPlaybackState.idle());
+  }
+
+  Future<void> syncPreferences({
+    required bool highContrast,
+    required bool reduceMotion,
+  }) async {
+    this.reduceMotion = reduceMotion;
+    await _rendererAdapter.setHighContrast(highContrast);
+    await _rendererAdapter.setReduceMotion(reduceMotion);
+  }
+
+  Future<void> _waitIfPaused(int activeRun) async {
+    while (_isPaused && !_disposed && activeRun == _runId) {
+      final gate = _pauseCompleter ??= Completer<void>();
+      await gate.future;
+    }
+  }
+
+  void _releasePauseGate() {
+    _isPaused = false;
+    final gate = _pauseCompleter;
+    _pauseCompleter = null;
+    if (gate != null && !gate.isCompleted) {
+      gate.complete();
+    }
+  }
+
+  void _emit(SignAvatarPlaybackState state) {
+    if (!_disposed) {
+      _playbackState.value = state;
+    }
+  }
+
+  @override
+  Future<void> dispose() async {
+    if (_disposed) {
+      return;
+    }
+    _disposed = true;
+    _runId++;
+    _releasePauseGate();
+    await _rendererAdapter.dispose();
+    _clipCache.clear();
+    _playbackState.dispose();
+  }
+}
