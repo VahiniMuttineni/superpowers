@@ -82,6 +82,10 @@ flutter:
   # https://flutter.dev/assets-and-images/#from-packages
   assets:
     - assets/config.json
+    - assets/blind_assistance/ssd_mobilenet_v1.tflite
+    - assets/blind_assistance/labelmap.txt
+    - assets/blind_assistance/LICENSE.txt
+    - assets/blind_assistance/NOTICE.txt
 
   # To add custom fonts to your application, add a fonts section here,
   # in this "flutter" section. Each entry in this list should have a
