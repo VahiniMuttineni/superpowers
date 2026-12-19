@@ -1,0 +1,270 @@
+{
+  "signLanguage": "ISL",
+  "version": "2.0.0-phase2b-excluded",
+  "assetsIncluded": false,
+  "distributionStatus": "excluded_pending_licensing",
+  "licensingNote": "All Sign-Kit-derived keyframe JSON files (default_pose.json, words/*.json, alphabets/*.json) are excluded from the repository commit until upstream redistribution rights are confirmed. Runtime callers must verify AssetBundle availability and degrade to explicit unavailable/text fallback rather than loading missing files.",
+  "description": "Indian Sign Language (ISL) word and A-Z fingerspelling fallback metadata manifest referencing inspected ResQSign (MIT) and Sign-Kit definitions.",
+  "defaultPose": {
+    "id": "DEFAULT_POSE",
+    "assetPath": "assets/sign_animations/default_pose.json",
+    "available": false,
+    "excludedReason": "pending_licensing_verification"
+  },
+  "words": [
+    {
+      "gloss": "HOME",
+      "assetPath": "assets/sign_animations/words/HOME.json",
+      "durationMs": 1600,
+      "triggers": [
+        "home"
+      ],
+      "category": "word",
+      "source": "ResQSign/client/src/Animations/Words/HOME.js"
+    },
+    {
+      "gloss": "PERSON",
+      "assetPath": "assets/sign_animations/words/PERSON.json",
+      "durationMs": 1600,
+      "triggers": [
+        "person"
+      ],
+      "category": "word",
+      "source": "ResQSign/client/src/Animations/Words/PERSON.js"
+    },
+    {
+      "gloss": "TIME",
+      "assetPath": "assets/sign_animations/words/TIME.json",
+      "durationMs": 1900,
+      "triggers": [
+        "time"
+      ],
+      "category": "word",
+      "source": "ResQSign/client/src/Animations/Words/TIME.js"
+    },
+    {
+      "gloss": "YOU",
+      "assetPath": "assets/sign_animations/words/YOU.json",
+      "durationMs": 1200,
+      "triggers": [
+        "you"
+      ],
+      "category": "word",
+      "source": "ResQSign/client/src/Animations/Words/YOU.js"
+    }
+  ],
+  "alphabets": [
+    {
+      "letter": "A",
+      "assetPath": "assets/sign_animations/alphabets/A.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/A.js"
+    },
+    {
+      "letter": "B",
+      "assetPath": "assets/sign_animations/alphabets/B.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/B.js"
+    },
+    {
+      "letter": "C",
+      "assetPath": "assets/sign_animations/alphabets/C.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/C.js"
+    },
+    {
+      "letter": "D",
+      "assetPath": "assets/sign_animations/alphabets/D.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/D.js"
+    },
+    {
+      "letter": "E",
+      "assetPath": "assets/sign_animations/alphabets/E.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/E.js"
+    },
+    {
+      "letter": "F",
+      "assetPath": "assets/sign_animations/alphabets/F.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/F.js"
+    },
+    {
+      "letter": "G",
+      "assetPath": "assets/sign_animations/alphabets/G.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/G.js"
+    },
+    {
+      "letter": "H",
+      "assetPath": "assets/sign_animations/alphabets/H.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/H.js"
+    },
+    {
+      "letter": "I",
+      "assetPath": "assets/sign_animations/alphabets/I.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/I.js"
+    },
+    {
+      "letter": "J",
+      "assetPath": "assets/sign_animations/alphabets/J.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/J.js"
+    },
+    {
+      "letter": "K",
+      "assetPath": "assets/sign_animations/alphabets/K.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/K.js"
+    },
+    {
+      "letter": "L",
+      "assetPath": "assets/sign_animations/alphabets/L.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/L.js"
+    },
+    {
+      "letter": "M",
+      "assetPath": "assets/sign_animations/alphabets/M.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/M.js"
+    },
+    {
+      "letter": "N",
+      "assetPath": "assets/sign_animations/alphabets/N.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/N.js"
+    },
+    {
+      "letter": "O",
+      "assetPath": "assets/sign_animations/alphabets/O.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/O.js"
+    },
+    {
+      "letter": "P",
+      "assetPath": "assets/sign_animations/alphabets/P.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/P.js"
+    },
+    {
+      "letter": "Q",
+      "assetPath": "assets/sign_animations/alphabets/Q.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/Q.js"
+    },
+    {
+      "letter": "R",
+      "assetPath": "assets/sign_animations/alphabets/R.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/R.js"
+    },
+    {
+      "letter": "S",
+      "assetPath": "assets/sign_animations/alphabets/S.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/S.js"
+    },
+    {
+      "letter": "T",
+      "assetPath": "assets/sign_animations/alphabets/T.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/T.js"
+    },
+    {
+      "letter": "U",
+      "assetPath": "assets/sign_animations/alphabets/U.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/U.js"
+    },
+    {
+      "letter": "V",
+      "assetPath": "assets/sign_animations/alphabets/V.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/V.js"
+    },
+    {
+      "letter": "W",
+      "assetPath": "assets/sign_animations/alphabets/W.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/W.js"
+    },
+    {
+      "letter": "X",
+      "assetPath": "assets/sign_animations/alphabets/X.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/X.js"
+    },
+    {
+      "letter": "Y",
+      "assetPath": "assets/sign_animations/alphabets/Y.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/Y.js"
+    },
+    {
+      "letter": "Z",
+      "assetPath": "assets/sign_animations/alphabets/Z.json",
+      "durationMs": 900,
+      "category": "alphabet_fingerspelling",
+      "isWordTranslation": false,
+      "source": "ResQSign/client/src/Animations/Alphabets/Z.js"
+    }
+  ],
+  "fingerspellingPolicy": {
+    "isWordTranslation": false,
+    "note": "A-Z animations represent ISL letter-by-letter fingerspelling fallback only and must not be claimed as word or sentence translations."
+  }
+}
