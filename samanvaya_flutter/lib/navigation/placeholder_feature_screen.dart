@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/theme/accessibility_theme_extension.dart';
+import '../shared/widgets/samanvaya_editorial.dart';
 
 /// Explicit feature lifecycle states shared across Samanvaya modules.
 enum PlaceholderFeatureStatus { loading, success, error, unavailable }
@@ -90,7 +91,7 @@ class _PlaceholderFeatureScreenState extends State<PlaceholderFeatureScreen> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final maxWidth = constraints.maxWidth >= 720 ? 640.0 : 520.0;
+            final maxWidth = constraints.maxWidth >= 720 ? 720.0 : 560.0;
 
             return SingleChildScrollView(
               padding: EdgeInsets.all(a11y.pagePadding),
@@ -100,22 +101,86 @@ class _PlaceholderFeatureScreenState extends State<PlaceholderFeatureScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      _HeaderCard(
-                        icon: widget.icon,
-                        title: widget.title,
-                        ownerLabel: widget.ownerLabel,
-                        routePath: widget.routePath,
-                        summary: widget.summary,
-                        colors: colors,
-                        textTheme: textTheme,
-                        a11y: a11y,
+                      SamanvayaHeroPanel(
+                        eyebrow: 'Temporary placeholder · ${widget.ownerLabel}',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                ExcludeSemantics(
+                                  child: Container(
+                                    width: 48,
+                                    height: 48,
+                                    decoration: BoxDecoration(
+                                      color: a11y.onHeroSurface.withValues(
+                                        alpha: 0.12,
+                                      ),
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: Icon(
+                                      widget.icon,
+                                      size: 26,
+                                      color: a11y.onHeroSurface,
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(width: a11y.itemSpacing),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      Text(
+                                        widget.title,
+                                        style: textTheme.headlineSmall
+                                            ?.copyWith(
+                                              color: a11y.onHeroSurface,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        'Temporary placeholder · ${widget.ownerLabel}',
+                                        style: textTheme.bodySmall?.copyWith(
+                                          color: a11y.onHeroMuted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            SizedBox(height: a11y.itemSpacing),
+                            Text(
+                              widget.summary,
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: a11y.onHeroMuted,
+                              ),
+                            ),
+                            if (!a11y.simplifiedLayout) ...<Widget>[
+                              SizedBox(height: a11y.itemSpacing),
+                              Semantics(
+                                label: 'Route path ${widget.routePath}',
+                                child: SamanvayaStatusPill(
+                                  label: widget.routePath,
+                                  icon: Icons.route_outlined,
+                                  backgroundColor: a11y.onHeroSurface
+                                      .withValues(alpha: 0.1),
+                                  foregroundColor: a11y.onHeroSurface,
+                                  borderColor: a11y.onHeroSurface.withValues(
+                                    alpha: 0.24,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
                       SizedBox(height: a11y.sectionSpacing),
                       if (widget.showStatePreviewControls) ...<Widget>[
-                        Text(
-                          'Preview module state',
-                          style: textTheme.titleSmall,
-                        ),
+                        const SamanvayaEyebrow('Preview module state'),
                         SizedBox(height: a11y.itemSpacing),
                         Wrap(
                           spacing: a11y.itemSpacing,
@@ -168,80 +233,6 @@ class _PlaceholderFeatureScreenState extends State<PlaceholderFeatureScreen> {
   }
 }
 
-class _HeaderCard extends StatelessWidget {
-  const _HeaderCard({
-    required this.icon,
-    required this.title,
-    required this.ownerLabel,
-    required this.routePath,
-    required this.summary,
-    required this.colors,
-    required this.textTheme,
-    required this.a11y,
-  });
-
-  final IconData icon;
-  final String title;
-  final String ownerLabel;
-  final String routePath;
-  final String summary;
-  final ColorScheme colors;
-  final TextTheme textTheme;
-  final AccessibilityThemeExtension a11y;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: EdgeInsets.all(a11y.cardPadding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                ExcludeSemantics(
-                  child: Icon(icon, size: 32, color: colors.primary),
-                ),
-                SizedBox(width: a11y.itemSpacing),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(title, style: textTheme.titleLarge),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Temporary placeholder · $ownerLabel',
-                        style: textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: a11y.itemSpacing),
-            Text(summary, style: textTheme.bodyMedium),
-            if (!a11y.simplifiedLayout) ...<Widget>[
-              SizedBox(height: a11y.itemSpacing),
-              Semantics(
-                label: 'Route path $routePath',
-                child: Chip(
-                  avatar: const ExcludeSemantics(
-                    child: Icon(Icons.route_outlined, size: 16),
-                  ),
-                  label: Text(routePath),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _StatusCard extends StatelessWidget {
   const _StatusCard({
     required this.status,
@@ -271,13 +262,13 @@ class _StatusCard extends StatelessWidget {
         Icons.hourglass_top_outlined,
         'Loading module',
         'Preparing $title resources. This placeholder does not call any backend service.',
-        colors.primary,
+        a11y.accent,
       ),
       PlaceholderFeatureStatus.success => (
         Icons.check_circle_outline,
         'Integration slot ready',
         'Navigation route is ready for $title to plug in once its owner merges their entry screen.',
-        colors.secondary,
+        a11y.success,
       ),
       PlaceholderFeatureStatus.error => (
         Icons.error_outline,
@@ -301,7 +292,7 @@ class _StatusCard extends StatelessWidget {
           children: <Widget>[
             Row(
               children: <Widget>[
-                ExcludeSemantics(child: Icon(icon, size: 28, color: accent)),
+                ExcludeSemantics(child: Icon(icon, size: 26, color: accent)),
                 SizedBox(width: a11y.itemSpacing),
                 Expanded(child: Text(heading, style: textTheme.titleMedium)),
               ],

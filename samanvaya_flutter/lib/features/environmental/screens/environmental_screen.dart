@@ -3,6 +3,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/accessibility_theme_extension.dart';
+import '../../../core/services/app_shell_contract.dart';
+import '../../../core/services/speech_coordinator.dart';
+import '../../../shared/widgets/samanvaya_editorial.dart';
 import '../models/environmental_state.dart';
 import '../models/location_models.dart';
 import '../providers/environmental_controller.dart';
@@ -13,6 +16,7 @@ import '../services/open_meteo_weather_service.dart';
 import '../services/sensors_plus_motion_service.dart';
 import '../services/weather_service.dart';
 import '../widgets/environmental_alert_banner.dart';
+import '../widgets/gps_guidance_panel.dart';
 import '../widgets/location_status_card.dart';
 import '../widgets/motion_status_tile.dart';
 import '../widgets/weather_summary_card.dart';
@@ -27,6 +31,7 @@ class EnvironmentalScreen extends StatefulWidget {
     this.controller,
     this.showMockControls = true,
     this.useLiveServices = false,
+    this.speechCoordinator,
   });
 
   /// Optional external controller (primarily for tests or parent wiring).
@@ -39,6 +44,9 @@ class EnvironmentalScreen extends StatefulWidget {
   /// `OpenMeteoWeatherService`, and optional `SensorsPlusMotionService`.
   final bool useLiveServices;
 
+  /// Optional external speech coordinator override (primarily for tests).
+  final SpeechCoordinator? speechCoordinator;
+
   @override
   State<EnvironmentalScreen> createState() => _EnvironmentalScreenState();
 }
@@ -48,9 +56,68 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
   OpenMeteoWeatherService? _ownedOpenMeteo;
   MockWeatherScenario _selectedScenario = MockWeatherScenario.pleasant;
   LocationPermissionState _selectedPermission = LocationPermissionState.granted;
+  SpeechCoordinator? _speechCoordinator;
+  bool _isSpeakingStatus = false;
+  String? _speechNotice;
 
   EnvironmentalController get _controller =>
       widget.controller ?? _ownedController!;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _speechCoordinator =
+        widget.speechCoordinator ??
+        context
+            .dependOnInheritedWidgetOfExactType<AppDependenciesScope>()
+            ?.dependencies
+            .speechCoordinator;
+  }
+
+  Future<void> _readStatusAloud(EnvironmentalState state) async {
+    final coordinator = _speechCoordinator;
+    if (coordinator == null) {
+      return;
+    }
+    setState(() {
+      _isSpeakingStatus = true;
+      _speechNotice = null;
+    });
+    final outcome = await speakEnvironmentalStatus(
+      coordinator: coordinator,
+      state: state,
+    );
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _isSpeakingStatus = false;
+      _speechNotice = switch (outcome) {
+        SpeechOutcome.completed ||
+        SpeechOutcome.cancelled ||
+        SpeechOutcome.skippedEmpty => null,
+        SpeechOutcome.skippedBusy =>
+          'Another announcement is active right now. Try again shortly.',
+        SpeechOutcome.skippedInactiveModule =>
+          'Switch back to this tab to hear environmental updates.',
+        SpeechOutcome.unavailable =>
+          'Speech output is unavailable on this device or browser.',
+      };
+    });
+  }
+
+  Future<void> _stopStatusSpeech() async {
+    final coordinator = _speechCoordinator;
+    if (coordinator == null) {
+      return;
+    }
+    await coordinator.stopForOwner(SpeechOwner.environmental);
+    if (mounted) {
+      setState(() {
+        _isSpeakingStatus = false;
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -76,6 +143,7 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
 
   @override
   void dispose() {
+    _speechCoordinator?.stopForOwner(SpeechOwner.environmental);
     _ownedController?.dispose();
     _ownedOpenMeteo?.dispose();
     super.dispose();
@@ -137,7 +205,7 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
             return LayoutBuilder(
               builder: (context, constraints) {
                 final isWide = constraints.maxWidth >= 760;
-                final maxWidth = isWide ? 960.0 : 560.0;
+                final maxWidth = isWide ? 1040.0 : 580.0;
 
                 return SingleChildScrollView(
                   padding: EdgeInsets.all(a11y.pagePadding),
@@ -147,6 +215,13 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
+                          _buildDashboardHeader(
+                            state: state,
+                            a11y: a11y,
+                            textTheme: textTheme,
+                            colors: colors,
+                          ),
+                          SizedBox(height: a11y.sectionSpacing),
                           _buildMainContent(
                             state: state,
                             isWide: isWide,
@@ -188,6 +263,83 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
     );
   }
 
+  Widget _buildDashboardHeader({
+    required EnvironmentalState state,
+    required AccessibilityThemeExtension a11y,
+    required TextTheme textTheme,
+    required ColorScheme colors,
+  }) {
+    final (
+      String statusLabel,
+      IconData icon,
+      Color bg,
+      Color fg,
+    ) = switch (state.permissionState) {
+      LocationPermissionState.granted => (
+        state.location != null ? 'GPS Ready' : 'Acquiring GPS',
+        Icons.my_location_outlined,
+        a11y.successSoft,
+        a11y.success,
+      ),
+      LocationPermissionState.serviceDisabled => (
+        'GPS Off',
+        Icons.gps_off_outlined,
+        a11y.accentSoft,
+        colors.onSurface,
+      ),
+      LocationPermissionState.denied ||
+      LocationPermissionState.deniedForever => (
+        'Permission Needed',
+        Icons.location_off_outlined,
+        colors.errorContainer,
+        colors.onErrorContainer,
+      ),
+      LocationPermissionState.unavailable => (
+        'GPS Unavailable',
+        Icons.public_off_outlined,
+        a11y.secondarySurface,
+        colors.onSurfaceVariant,
+      ),
+    };
+
+    return Wrap(
+      spacing: 12,
+      runSpacing: 10,
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.end,
+      children: <Widget>[
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const SamanvayaEyebrow('GPS & ENVIRONMENTAL ACCESSIBILITY'),
+              const SizedBox(height: 6),
+              Text('Location & Weather', style: textTheme.headlineMedium),
+              const SizedBox(height: 4),
+              Text(
+                'Foreground GPS status, Open-Meteo conditions, deterministic '
+                'advisories, and accessible voice readout.',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        SamanvayaStatusPill(
+          label: statusLabel,
+          icon: icon,
+          backgroundColor: bg,
+          foregroundColor: fg,
+          borderColor: a11y.highContrast
+              ? colors.onSurface
+              : fg.withValues(alpha: 0.3),
+        ),
+      ],
+    );
+  }
+
   Widget _buildMainContent({
     required EnvironmentalState state,
     required bool isWide,
@@ -203,6 +355,8 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
+                const SamanvayaEyebrow('ENVIRONMENT'),
+                const SizedBox(height: 4),
                 Text('Loading environment…', style: textTheme.titleMedium),
                 SizedBox(height: a11y.itemSpacing),
                 if (!a11y.reduceMotion) ...<Widget>[
@@ -278,43 +432,84 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
         final report = state.weather;
         final alerts = state.visibleAlerts;
 
-        final primaryCards = <Widget>[
-          if (report != null)
-            WeatherSummaryCard(
-              report: report,
-              providerLabel: _controller.weatherProviderLabel,
-              attributionText: _controller.weatherAttributionText,
-              staleNotice: state.errorMessage,
-            ),
-          LocationStatusCard(
-            permissionState: state.permissionState,
-            location: state.location,
-            onOpenLocationSettings: _openLocationSettings,
-            onOpenAppSettings: _openAppSettings,
-          ),
-        ];
+        final locationCard = LocationStatusCard(
+          permissionState: state.permissionState,
+          location: state.location,
+          onOpenLocationSettings: _openLocationSettings,
+          onOpenAppSettings: _openAppSettings,
+        );
+        final guidancePanel = GpsGuidancePanel(
+          state: state,
+          isSpeaking: _isSpeakingStatus,
+          hasSpeechCoordinator: _speechCoordinator != null,
+          speechNotice: _speechNotice,
+          onReadStatusAloud: () => _readStatusAloud(state),
+          onStopSpeech: _stopStatusSpeech,
+          onRefresh: _controller.refresh,
+        );
+        final weatherCard = report != null
+            ? WeatherSummaryCard(
+                report: report,
+                providerLabel: _controller.weatherProviderLabel,
+                attributionText: _controller.weatherAttributionText,
+                staleNotice: state.errorMessage,
+              )
+            : null;
+        final motionTile = MotionStatusTile(
+          status: state.motionStatus,
+          snapshot: state.motion,
+        );
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            if (isWide && primaryCards.length == 2)
+            if (isWide)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Expanded(child: primaryCards[0]),
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        locationCard,
+                        SizedBox(height: a11y.itemSpacing),
+                        guidancePanel,
+                      ],
+                    ),
+                  ),
                   SizedBox(width: a11y.itemSpacing),
-                  Expanded(child: primaryCards[1]),
+                  Expanded(
+                    flex: 2,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        if (weatherCard != null) ...<Widget>[
+                          weatherCard,
+                          SizedBox(height: a11y.itemSpacing),
+                        ],
+                        motionTile,
+                      ],
+                    ),
+                  ),
                 ],
               )
             else ...<Widget>[
-              for (var i = 0; i < primaryCards.length; i++) ...<Widget>[
-                primaryCards[i],
-                if (i < primaryCards.length - 1)
-                  SizedBox(height: a11y.itemSpacing),
+              locationCard,
+              if (weatherCard != null) ...<Widget>[
+                SizedBox(height: a11y.itemSpacing),
+                weatherCard,
               ],
+              SizedBox(height: a11y.itemSpacing),
+              guidancePanel,
+              SizedBox(height: a11y.itemSpacing),
+              motionTile,
             ],
             SizedBox(height: a11y.sectionSpacing),
-            Text('Advisories', style: textTheme.titleMedium),
+            const SamanvayaSectionHeader(
+              eyebrow: 'DETERMINISTIC RULES',
+              title: 'Advisories',
+            ),
             SizedBox(height: a11y.itemSpacing),
             if (!state.visualAlertsEnabled)
               Card(
@@ -333,9 +528,24 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
                   child: Row(
                     children: <Widget>[
                       ExcludeSemantics(
-                        child: Icon(
-                          Icons.check_circle_outline,
-                          color: colors.primary,
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: a11y.successSoft,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: a11y.highContrast
+                                  ? colors.onSurface
+                                  : a11y.success.withValues(alpha: 0.35),
+                              width: a11y.borderWidth,
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.check_circle_outline,
+                            size: 20,
+                            color: a11y.success,
+                          ),
                         ),
                       ),
                       SizedBox(width: a11y.itemSpacing),
@@ -357,11 +567,6 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
                 ),
                 if (i < alerts.length - 1) SizedBox(height: a11y.itemSpacing),
               ],
-            SizedBox(height: a11y.sectionSpacing),
-            MotionStatusTile(
-              status: state.motionStatus,
-              snapshot: state.motion,
-            ),
           ],
         );
     }
@@ -383,6 +588,8 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
         ),
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          const SamanvayaEyebrow('DEMO CONTROLS'),
+          const SizedBox(height: 6),
           Text('Weather scenario', style: textTheme.titleSmall),
           SizedBox(height: a11y.itemSpacing / 2),
           Wrap(

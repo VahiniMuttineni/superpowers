@@ -4,8 +4,10 @@ import 'dart:ui' show lerpDouble;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
-/// Shared accessibility and sensory-friendly layout tokens exposed via
-/// `Theme.of(context).extension<AccessibilityThemeExtension>()`.
+import 'samanvaya_colors.dart';
+
+/// Shared accessibility, sensory-friendly, and editorial design tokens exposed
+/// via `Theme.of(context).extension<AccessibilityThemeExtension>()`.
 ///
 /// Accepts plain primitive values so the theme layer stays decoupled from
 /// Member 1's `PreferencesService`.
@@ -25,6 +27,16 @@ class AccessibilityThemeExtension
     required this.borderWidth,
     required this.minTouchTarget,
     required this.animationDuration,
+    this.cardRadius = 16.0,
+    this.heroSurface = SamanvayaColors.heroDark,
+    this.onHeroSurface = SamanvayaColors.heroInk,
+    this.onHeroMuted = SamanvayaColors.heroMuted,
+    this.secondarySurface = SamanvayaColors.cream,
+    this.subtleBorder = SamanvayaColors.border,
+    this.accent = SamanvayaColors.bronze,
+    this.accentSoft = SamanvayaColors.bronzeSoft,
+    this.success = SamanvayaColors.sage,
+    this.successSoft = SamanvayaColors.sageSoft,
   });
 
   /// Enables calmer, lower-stimulation colors and gentler visual cues.
@@ -63,13 +75,44 @@ class AccessibilityThemeExtension
   /// Standard duration for state transitions (`Duration.zero` when reduced).
   final Duration animationDuration;
 
-  /// Standard layout tokens reflecting current accessibility flags.
+  /// Consistent corner radius for rounded editorial cards and panels.
+  final double cardRadius;
+
+  /// Background surface for dark hero / summary panels.
+  final Color heroSurface;
+
+  /// Primary text color on [heroSurface].
+  final Color onHeroSurface;
+
+  /// Secondary/eyebrow text color on [heroSurface].
+  final Color onHeroMuted;
+
+  /// Soft secondary panel background (cream in light mode).
+  final Color secondarySurface;
+
+  /// Subtle hairline border color.
+  final Color subtleBorder;
+
+  /// Warm bronze/terracotta accent color.
+  final Color accent;
+
+  /// Soft accent tint background.
+  final Color accentSoft;
+
+  /// Muted sage green success color.
+  final Color success;
+
+  /// Soft sage green background tint for completion/fresh states.
+  final Color successSoft;
+
+  /// Standard layout and editorial tokens reflecting current flags.
   factory AccessibilityThemeExtension.fromFlags({
     required bool sensoryFriendlyMode,
     required bool simplifiedLayout,
     required bool reduceMotion,
     required bool highContrast,
     required double textScale,
+    Brightness brightness = Brightness.light,
   }) {
     final Duration duration;
     if (reduceMotion) {
@@ -78,6 +121,64 @@ class AccessibilityThemeExtension
       duration = const Duration(milliseconds: 140);
     } else {
       duration = const Duration(milliseconds: 220);
+    }
+
+    final isDark = brightness == Brightness.dark;
+
+    final Color heroSurface;
+    final Color onHeroSurface;
+    final Color onHeroMuted;
+    final Color secondarySurface;
+    final Color subtleBorder;
+    final Color accent;
+    final Color accentSoft;
+    final Color success;
+    final Color successSoft;
+
+    if (highContrast) {
+      heroSurface = isDark ? const Color(0xFFFFFFFF) : const Color(0xFF000000);
+      onHeroSurface = isDark
+          ? const Color(0xFF000000)
+          : const Color(0xFFFFFFFF);
+      onHeroMuted = isDark ? const Color(0xFF222222) : const Color(0xFFE0E0E0);
+      secondarySurface = isDark
+          ? const Color(0xFF1A1A1A)
+          : const Color(0xFFEEEEEE);
+      subtleBorder = isDark ? const Color(0xFFFFFFFF) : const Color(0xFF000000);
+      accent = isDark ? const Color(0xFFFFE066) : const Color(0xFF003B73);
+      accentSoft = isDark ? const Color(0xFF332B00) : const Color(0xFFE6F0FA);
+      success = isDark ? const Color(0xFF90EE90) : const Color(0xFF005A00);
+      successSoft = isDark ? const Color(0xFF003300) : const Color(0xFFE5F6E5);
+    } else if (isDark) {
+      heroSurface = SamanvayaColors.heroDarkElevated;
+      onHeroSurface = SamanvayaColors.heroInk;
+      onHeroMuted = SamanvayaColors.darkMuted;
+      secondarySurface = SamanvayaColors.darkSurface;
+      subtleBorder = SamanvayaColors.darkBorder;
+      accent = SamanvayaColors.bronze;
+      accentSoft = const Color(0xFF382C22);
+      success = SamanvayaColors.darkSage;
+      successSoft = SamanvayaColors.darkSageSoft;
+    } else if (sensoryFriendlyMode) {
+      heroSurface = const Color(0xFF3A342E);
+      onHeroSurface = SamanvayaColors.heroInk;
+      onHeroMuted = SamanvayaColors.heroMuted;
+      secondarySurface = SamanvayaColors.sensoryCream;
+      subtleBorder = SamanvayaColors.sensoryBorder;
+      accent = const Color(0xFFA6866A);
+      accentSoft = const Color(0xFFEDE4D9);
+      success = const Color(0xFF5D7363);
+      successSoft = const Color(0xFFE7EDE6);
+    } else {
+      heroSurface = SamanvayaColors.heroDark;
+      onHeroSurface = SamanvayaColors.heroInk;
+      onHeroMuted = SamanvayaColors.heroMuted;
+      secondarySurface = SamanvayaColors.cream;
+      subtleBorder = SamanvayaColors.border;
+      accent = SamanvayaColors.bronze;
+      accentSoft = SamanvayaColors.bronzeSoft;
+      success = SamanvayaColors.sage;
+      successSoft = SamanvayaColors.sageSoft;
     }
 
     return AccessibilityThemeExtension(
@@ -93,6 +194,16 @@ class AccessibilityThemeExtension
       borderWidth: highContrast ? 2.0 : 1.0,
       minTouchTarget: simplifiedLayout ? 56.0 : 48.0,
       animationDuration: duration,
+      cardRadius: 16.0,
+      heroSurface: heroSurface,
+      onHeroSurface: onHeroSurface,
+      onHeroMuted: onHeroMuted,
+      secondarySurface: secondarySurface,
+      subtleBorder: subtleBorder,
+      accent: accent,
+      accentSoft: accentSoft,
+      success: success,
+      successSoft: successSoft,
     );
   }
 
@@ -123,6 +234,16 @@ class AccessibilityThemeExtension
     double? borderWidth,
     double? minTouchTarget,
     Duration? animationDuration,
+    double? cardRadius,
+    Color? heroSurface,
+    Color? onHeroSurface,
+    Color? onHeroMuted,
+    Color? secondarySurface,
+    Color? subtleBorder,
+    Color? accent,
+    Color? accentSoft,
+    Color? success,
+    Color? successSoft,
   }) {
     return AccessibilityThemeExtension(
       sensoryFriendlyMode: sensoryFriendlyMode ?? this.sensoryFriendlyMode,
@@ -137,6 +258,16 @@ class AccessibilityThemeExtension
       borderWidth: borderWidth ?? this.borderWidth,
       minTouchTarget: minTouchTarget ?? this.minTouchTarget,
       animationDuration: animationDuration ?? this.animationDuration,
+      cardRadius: cardRadius ?? this.cardRadius,
+      heroSurface: heroSurface ?? this.heroSurface,
+      onHeroSurface: onHeroSurface ?? this.onHeroSurface,
+      onHeroMuted: onHeroMuted ?? this.onHeroMuted,
+      secondarySurface: secondarySurface ?? this.secondarySurface,
+      subtleBorder: subtleBorder ?? this.subtleBorder,
+      accent: accent ?? this.accent,
+      accentSoft: accentSoft ?? this.accentSoft,
+      success: success ?? this.success,
+      successSoft: successSoft ?? this.successSoft,
     );
   }
 
@@ -166,6 +297,20 @@ class AccessibilityThemeExtension
       minTouchTarget:
           lerpDouble(minTouchTarget, other.minTouchTarget, t) ?? minTouchTarget,
       animationDuration: t < 0.5 ? animationDuration : other.animationDuration,
+      cardRadius: lerpDouble(cardRadius, other.cardRadius, t) ?? cardRadius,
+      heroSurface: Color.lerp(heroSurface, other.heroSurface, t) ?? heroSurface,
+      onHeroSurface:
+          Color.lerp(onHeroSurface, other.onHeroSurface, t) ?? onHeroSurface,
+      onHeroMuted: Color.lerp(onHeroMuted, other.onHeroMuted, t) ?? onHeroMuted,
+      secondarySurface:
+          Color.lerp(secondarySurface, other.secondarySurface, t) ??
+          secondarySurface,
+      subtleBorder:
+          Color.lerp(subtleBorder, other.subtleBorder, t) ?? subtleBorder,
+      accent: Color.lerp(accent, other.accent, t) ?? accent,
+      accentSoft: Color.lerp(accentSoft, other.accentSoft, t) ?? accentSoft,
+      success: Color.lerp(success, other.success, t) ?? success,
+      successSoft: Color.lerp(successSoft, other.successSoft, t) ?? successSoft,
     );
   }
 
@@ -186,11 +331,21 @@ class AccessibilityThemeExtension
         other.itemSpacing == itemSpacing &&
         other.borderWidth == borderWidth &&
         other.minTouchTarget == minTouchTarget &&
-        other.animationDuration == animationDuration;
+        other.animationDuration == animationDuration &&
+        other.cardRadius == cardRadius &&
+        other.heroSurface == heroSurface &&
+        other.onHeroSurface == onHeroSurface &&
+        other.onHeroMuted == onHeroMuted &&
+        other.secondarySurface == secondarySurface &&
+        other.subtleBorder == subtleBorder &&
+        other.accent == accent &&
+        other.accentSoft == accentSoft &&
+        other.success == success &&
+        other.successSoft == successSoft;
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll(<Object?>[
     sensoryFriendlyMode,
     simplifiedLayout,
     reduceMotion,
@@ -203,5 +358,15 @@ class AccessibilityThemeExtension
     borderWidth,
     minTouchTarget,
     animationDuration,
-  );
+    cardRadius,
+    heroSurface,
+    onHeroSurface,
+    onHeroMuted,
+    secondarySurface,
+    subtleBorder,
+    accent,
+    accentSoft,
+    success,
+    successSoft,
+  ]);
 }

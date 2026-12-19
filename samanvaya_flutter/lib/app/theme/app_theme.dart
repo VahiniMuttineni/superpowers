@@ -3,23 +3,30 @@
 import 'package:flutter/material.dart';
 
 import 'accessibility_theme_extension.dart';
+import 'samanvaya_colors.dart';
 
-/// Accessible, sensory-friendly theme factory for Samanvaya.
+/// Global warm-editorial, accessible, sensory-friendly theme factory for
+/// Samanvaya.
 ///
-/// Built solely from primitive flags so it remains completely independent of
-/// Member 1's `PreferencesService` until Stage 1B integration.
+/// Palette:
+/// - Main background: warm ivory (`#F7F4EA`)
+/// - Secondary background: soft cream (`#EFEBDD`)
+/// - Primary text: dark espresso (`#29221D`)
+/// - Secondary text: muted warm grey (`#827B70` / readable `#5D564D`)
+/// - Primary buttons: dark brown (`#30251F`)
+/// - Card background: `#FFFEF8`
+/// - Borders: subtle beige (`#DED8C9`)
+/// - Accent: muted terracotta / warm bronze (`#B58B67`)
+/// - Success: muted sage green (`#54705B`)
+///
+/// Preserves uncompromising pure black/white high-contrast modes and full
+/// `textScale` clamping (`[0.8, 2.0]`).
 abstract final class AppTheme {
   /// Minimum allowed user text scale per database/API contracts.
   static const double minTextScale = 0.8;
 
   /// Maximum allowed user text scale per database/API contracts.
   static const double maxTextScale = 2.0;
-
-  /// Standard accessible brand seed color.
-  static const Color _defaultSeed = Color(0xFF005F73);
-
-  /// Calmer muted seed color used when `sensoryFriendlyMode` is enabled.
-  static const Color _sensorySeed = Color(0xFF4A6B6E);
 
   /// Safely clamps [rawScale] into `[0.8, 2.0]`, falling back to `1.0` for
   /// non-finite values (`NaN`, `infinity`).
@@ -69,6 +76,7 @@ abstract final class AppTheme {
       reduceMotion: reduceMotion,
       highContrast: highContrast,
       textScale: safeTextScale,
+      brightness: brightness,
     );
 
     final colorScheme = _buildColorScheme(
@@ -78,13 +86,13 @@ abstract final class AppTheme {
     );
 
     final borderSide = BorderSide(
-      color: highContrast ? colorScheme.onSurface : colorScheme.outlineVariant,
+      color: highContrast ? colorScheme.onSurface : extension.subtleBorder,
       width: extension.borderWidth,
     );
 
     final focusBorderSide = BorderSide(
-      color: colorScheme.primary,
-      width: highContrast ? 3.0 : 2.0,
+      color: highContrast ? colorScheme.primary : extension.accent,
+      width: highContrast ? 3.0 : 1.75,
     );
 
     final buttonMinSize = Size(
@@ -110,115 +118,319 @@ abstract final class AppTheme {
       brightness: brightness,
     ).textTheme;
 
+    final editorialTextTheme = baseTextTheme
+        .copyWith(
+          displayLarge: baseTextTheme.displayLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -1.1,
+            height: 1.08,
+          ),
+          displayMedium: baseTextTheme.displayMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.9,
+            height: 1.12,
+          ),
+          headlineLarge: baseTextTheme.headlineLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.7,
+            height: 1.15,
+          ),
+          headlineMedium: baseTextTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.5,
+            height: 1.2,
+          ),
+          titleLarge: baseTextTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+            height: 1.25,
+          ),
+          titleMedium: baseTextTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.15,
+            height: 1.3,
+          ),
+          titleSmall: baseTextTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.0,
+          ),
+          bodyLarge: baseTextTheme.bodyLarge?.copyWith(height: 1.48),
+          bodyMedium: baseTextTheme.bodyMedium?.copyWith(height: 1.45),
+          bodySmall: baseTextTheme.bodySmall?.copyWith(
+            height: 1.4,
+            letterSpacing: 0.1,
+          ),
+          labelLarge: baseTextTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.15,
+          ),
+          labelMedium: baseTextTheme.labelMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.35,
+          ),
+          labelSmall: baseTextTheme.labelSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+            letterSpacing: 1.0,
+          ),
+        )
+        .apply(
+          bodyColor: colorScheme.onSurface,
+          displayColor: colorScheme.onSurface,
+        );
+
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: colorScheme.surface,
+      canvasColor: colorScheme.surface,
       splashFactory: (reduceMotion || sensoryFriendlyMode)
           ? NoSplash.splashFactory
           : InkRipple.splashFactory,
       pageTransitionsTheme: pageTransitions,
-      textTheme: baseTextTheme.apply(
-        bodyColor: colorScheme.onSurface,
-        displayColor: colorScheme.onSurface,
-      ),
+      textTheme: editorialTextTheme,
       appBarTheme: AppBarTheme(
         backgroundColor: colorScheme.surface,
         foregroundColor: colorScheme.onSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        scrolledUnderElevation: highContrast ? 0 : 1,
+        scrolledUnderElevation: 0,
         centerTitle: false,
-        shape: highContrast
-            ? Border(
-                bottom: BorderSide(
-                  color: colorScheme.onSurface,
-                  width: extension.borderWidth,
-                ),
-              )
-            : null,
+        titleTextStyle: editorialTextTheme.titleLarge?.copyWith(
+          color: colorScheme.onSurface,
+        ),
+        shape: Border(
+          bottom: BorderSide(
+            color: highContrast
+                ? colorScheme.onSurface
+                : extension.subtleBorder,
+            width: extension.borderWidth,
+          ),
+        ),
       ),
       cardTheme: CardThemeData(
         color: colorScheme.surfaceContainerLow,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(extension.cardRadius),
           side: borderSide,
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: colorScheme.surfaceContainerLowest,
+        hintStyle: editorialTextTheme.bodyMedium?.copyWith(
+          color: colorScheme.onSurfaceVariant,
+        ),
+        labelStyle: editorialTextTheme.bodyMedium?.copyWith(
+          color: colorScheme.onSurfaceVariant,
+        ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           borderSide: borderSide,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           borderSide: borderSide,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           borderSide: focusBorderSide,
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(
             color: colorScheme.error,
             width: extension.borderWidth,
           ),
         ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: colorScheme.error, width: 2.0),
+        ),
         contentPadding: EdgeInsets.symmetric(
-          horizontal: extension.itemSpacing,
+          horizontal: extension.itemSpacing + 2,
           vertical: extension.simplifiedLayout ? 18 : 14,
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
+          backgroundColor: colorScheme.primary,
+          foregroundColor: colorScheme.onPrimary,
+          elevation: 0,
           minimumSize: buttonMinSize,
           padding: EdgeInsets.symmetric(
-            horizontal: extension.simplifiedLayout ? 24 : 20,
+            horizontal: extension.simplifiedLayout ? 26 : 22,
             vertical: 12,
           ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
+          shape: StadiumBorder(
             side: highContrast ? borderSide : BorderSide.none,
           ),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          backgroundColor: colorScheme.primary,
+          foregroundColor: colorScheme.onPrimary,
           minimumSize: buttonMinSize,
           padding: EdgeInsets.symmetric(
-            horizontal: extension.simplifiedLayout ? 24 : 20,
+            horizontal: extension.simplifiedLayout ? 26 : 22,
             vertical: 12,
           ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
+          shape: StadiumBorder(
             side: highContrast ? borderSide : BorderSide.none,
           ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          backgroundColor: colorScheme.surfaceContainerLowest,
+          foregroundColor: colorScheme.onSurface,
           minimumSize: buttonMinSize,
           padding: EdgeInsets.symmetric(
             horizontal: extension.simplifiedLayout ? 24 : 20,
             vertical: 12,
           ),
           side: borderSide,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
+          shape: const StadiumBorder(),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(minimumSize: buttonMinSize),
+        style: TextButton.styleFrom(
+          foregroundColor: colorScheme.onSurface,
+          minimumSize: buttonMinSize,
+          shape: const StadiumBorder(),
+        ),
       ),
       iconButtonTheme: IconButtonThemeData(
-        style: IconButton.styleFrom(minimumSize: buttonMinSize),
+        style: IconButton.styleFrom(
+          minimumSize: buttonMinSize,
+          foregroundColor: colorScheme.onSurface,
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: colorScheme.primary,
+        foregroundColor: colorScheme.onPrimary,
+        elevation: 0,
+        highlightElevation: 0,
+        shape: StadiumBorder(
+          side: highContrast ? borderSide : BorderSide.none,
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: extension.secondarySurface,
+        selectedColor: colorScheme.primary,
+        disabledColor: colorScheme.surfaceContainerHighest,
+        secondarySelectedColor: colorScheme.primary,
+        labelStyle: editorialTextTheme.labelMedium?.copyWith(
+          color: colorScheme.onSurface,
+        ),
+        secondaryLabelStyle: editorialTextTheme.labelMedium?.copyWith(
+          color: colorScheme.onPrimary,
+        ),
+        checkmarkColor: colorScheme.onPrimary,
+        side: borderSide,
+        shape: const StadiumBorder(),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith<Color>((states) {
+          if (states.contains(WidgetState.selected)) {
+            return colorScheme.onPrimary;
+          }
+          return colorScheme.onSurfaceVariant;
+        }),
+        trackColor: WidgetStateProperty.resolveWith<Color>((states) {
+          if (states.contains(WidgetState.selected)) {
+            return colorScheme.primary;
+          }
+          return extension.secondarySurface;
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith<Color>((states) {
+          if (states.contains(WidgetState.selected)) {
+            return colorScheme.primary;
+          }
+          return highContrast ? colorScheme.onSurface : extension.subtleBorder;
+        }),
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: colorScheme.primary,
+        inactiveTrackColor: extension.secondarySurface,
+        thumbColor: colorScheme.primary,
+        overlayColor: extension.accent.withValues(alpha: 0.18),
+        valueIndicatorColor: colorScheme.primary,
+        valueIndicatorTextStyle: editorialTextTheme.labelMedium?.copyWith(
+          color: colorScheme.onPrimary,
+        ),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: highContrast ? colorScheme.primary : extension.success,
+        linearTrackColor: extension.secondarySurface,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: colorScheme.surfaceContainerLowest,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        indicatorColor: colorScheme.primary,
+        iconTheme: WidgetStateProperty.resolveWith<IconThemeData>((states) {
+          if (states.contains(WidgetState.selected)) {
+            return IconThemeData(color: colorScheme.onPrimary);
+          }
+          return IconThemeData(color: colorScheme.onSurfaceVariant);
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith<TextStyle?>((states) {
+          if (states.contains(WidgetState.selected)) {
+            return editorialTextTheme.labelMedium?.copyWith(
+              color: colorScheme.onSurface,
+              fontWeight: FontWeight.w700,
+            );
+          }
+          return editorialTextTheme.labelMedium?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          );
+        }),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: colorScheme.surfaceContainerLowest,
+        elevation: 0,
+        indicatorColor: colorScheme.primary,
+        selectedIconTheme: IconThemeData(color: colorScheme.onPrimary),
+        unselectedIconTheme: IconThemeData(color: colorScheme.onSurfaceVariant),
+        selectedLabelTextStyle: editorialTextTheme.labelLarge?.copyWith(
+          color: colorScheme.onSurface,
+          fontWeight: FontWeight.w700,
+        ),
+        unselectedLabelTextStyle: editorialTextTheme.labelLarge?.copyWith(
+          color: colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colorScheme.surfaceContainerLowest,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: borderSide,
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: colorScheme.surfaceContainerLowest,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          side: borderSide,
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: extension.heroSurface,
+        contentTextStyle: editorialTextTheme.bodyMedium?.copyWith(
+          color: extension.onHeroSurface,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       listTileTheme: ListTileThemeData(
         minVerticalPadding: extension.simplifiedLayout ? 14 : 10,
@@ -228,9 +440,7 @@ abstract final class AppTheme {
         ),
       ),
       dividerTheme: DividerThemeData(
-        color: highContrast
-            ? colorScheme.onSurface
-            : colorScheme.outlineVariant,
+        color: highContrast ? colorScheme.onSurface : extension.subtleBorder,
         thickness: extension.borderWidth,
       ),
       extensions: <ThemeExtension<dynamic>>[extension],
@@ -248,35 +458,103 @@ abstract final class AppTheme {
           : _highContrastLightScheme;
     }
 
-    if (sensoryFriendlyMode) {
-      final base = ColorScheme.fromSeed(
-        seedColor: _sensorySeed,
-        brightness: brightness,
-      );
-      return brightness == Brightness.dark
-          ? base.copyWith(
-              surface: const Color(0xFF1A1E1F),
-              surfaceContainerLow: const Color(0xFF222728),
-              surfaceContainerLowest: const Color(0xFF161A1B),
-              primary: const Color(0xFF9BBAC0),
-              onPrimary: const Color(0xFF102024),
-              outlineVariant: const Color(0xFF455052),
-            )
-          : base.copyWith(
-              surface: const Color(0xFFF5F6F4),
-              surfaceContainerLow: const Color(0xFFECEFE9),
-              surfaceContainerLowest: const Color(0xFFFAFBFA),
-              primary: const Color(0xFF3E6266),
-              onPrimary: const Color(0xFFFFFFFF),
-              outlineVariant: const Color(0xFFBAC4C2),
-            );
+    if (brightness == Brightness.dark) {
+      return _editorialDarkScheme;
     }
 
-    return ColorScheme.fromSeed(
-      seedColor: _defaultSeed,
-      brightness: brightness,
-    );
+    if (sensoryFriendlyMode) {
+      return _sensoryLightScheme;
+    }
+
+    return _editorialLightScheme;
   }
+
+  static const ColorScheme _editorialLightScheme = ColorScheme.light(
+    primary: SamanvayaColors.primaryButton,
+    onPrimary: SamanvayaColors.card,
+    primaryContainer: SamanvayaColors.bronzeSoft,
+    onPrimaryContainer: SamanvayaColors.espresso,
+    secondary: SamanvayaColors.sage,
+    onSecondary: SamanvayaColors.card,
+    secondaryContainer: SamanvayaColors.sageSoft,
+    onSecondaryContainer: SamanvayaColors.sageDark,
+    tertiary: SamanvayaColors.bronze,
+    onTertiary: SamanvayaColors.card,
+    tertiaryContainer: SamanvayaColors.cream,
+    onTertiaryContainer: SamanvayaColors.espresso,
+    error: SamanvayaColors.errorWarm,
+    onError: SamanvayaColors.card,
+    errorContainer: SamanvayaColors.errorWarmSoft,
+    onErrorContainer: SamanvayaColors.errorWarmDark,
+    surface: SamanvayaColors.ivory,
+    onSurface: SamanvayaColors.espresso,
+    surfaceContainerLowest: SamanvayaColors.card,
+    surfaceContainerLow: SamanvayaColors.card,
+    surfaceContainer: SamanvayaColors.cream,
+    surfaceContainerHigh: SamanvayaColors.cream,
+    surfaceContainerHighest: SamanvayaColors.cream,
+    onSurfaceVariant: SamanvayaColors.warmGreyReadable,
+    outline: SamanvayaColors.warmGrey,
+    outlineVariant: SamanvayaColors.border,
+  );
+
+  static const ColorScheme _sensoryLightScheme = ColorScheme.light(
+    primary: Color(0xFF42372F),
+    onPrimary: SamanvayaColors.sensoryCard,
+    primaryContainer: Color(0xFFEDE4D9),
+    onPrimaryContainer: Color(0xFF332A24),
+    secondary: Color(0xFF5D7363),
+    onSecondary: SamanvayaColors.sensoryCard,
+    secondaryContainer: Color(0xFFE7EDE6),
+    onSecondaryContainer: Color(0xFF3C4D40),
+    tertiary: Color(0xFFA6866A),
+    onTertiary: SamanvayaColors.sensoryCard,
+    tertiaryContainer: SamanvayaColors.sensoryCream,
+    onTertiaryContainer: Color(0xFF332A24),
+    error: Color(0xFF8C4A3C),
+    onError: SamanvayaColors.sensoryCard,
+    errorContainer: Color(0xFFF3E7E3),
+    onErrorContainer: Color(0xFF532A21),
+    surface: SamanvayaColors.sensoryIvory,
+    onSurface: Color(0xFF312A25),
+    surfaceContainerLowest: SamanvayaColors.sensoryCard,
+    surfaceContainerLow: SamanvayaColors.sensoryCard,
+    surfaceContainer: SamanvayaColors.sensoryCream,
+    surfaceContainerHigh: SamanvayaColors.sensoryCream,
+    surfaceContainerHighest: SamanvayaColors.sensoryCream,
+    onSurfaceVariant: Color(0xFF665E55),
+    outline: Color(0xFF8C857A),
+    outlineVariant: SamanvayaColors.sensoryBorder,
+  );
+
+  static const ColorScheme _editorialDarkScheme = ColorScheme.dark(
+    primary: SamanvayaColors.heroInk,
+    onPrimary: SamanvayaColors.espresso,
+    primaryContainer: SamanvayaColors.heroDarkElevated,
+    onPrimaryContainer: SamanvayaColors.heroInk,
+    secondary: SamanvayaColors.darkSage,
+    onSecondary: Color(0xFF132016),
+    secondaryContainer: SamanvayaColors.darkSageSoft,
+    onSecondaryContainer: SamanvayaColors.darkSage,
+    tertiary: SamanvayaColors.bronze,
+    onTertiary: SamanvayaColors.espresso,
+    tertiaryContainer: SamanvayaColors.darkSurface,
+    onTertiaryContainer: SamanvayaColors.darkInk,
+    error: SamanvayaColors.darkError,
+    onError: Color(0xFF3A130D),
+    errorContainer: SamanvayaColors.darkErrorSoft,
+    onErrorContainer: SamanvayaColors.darkError,
+    surface: SamanvayaColors.darkBackground,
+    onSurface: SamanvayaColors.darkInk,
+    surfaceContainerLowest: SamanvayaColors.darkCard,
+    surfaceContainerLow: SamanvayaColors.darkCard,
+    surfaceContainer: SamanvayaColors.darkSurface,
+    surfaceContainerHigh: SamanvayaColors.darkSurface,
+    surfaceContainerHighest: SamanvayaColors.heroDarkElevated,
+    onSurfaceVariant: SamanvayaColors.darkMuted,
+    outline: SamanvayaColors.darkMuted,
+    outlineVariant: SamanvayaColors.darkBorder,
+  );
 
   static const ColorScheme _highContrastLightScheme = ColorScheme.light(
     primary: Color(0xFF000000),
@@ -295,6 +573,8 @@ abstract final class AppTheme {
     onSurface: Color(0xFF000000),
     surfaceContainerLowest: Color(0xFFFFFFFF),
     surfaceContainerLow: Color(0xFFF4F4F4),
+    surfaceContainer: Color(0xFFEEEEEE),
+    surfaceContainerHigh: Color(0xFFE8E8E8),
     surfaceContainerHighest: Color(0xFFE0E0E0),
     onSurfaceVariant: Color(0xFF111111),
     outline: Color(0xFF000000),
@@ -318,6 +598,8 @@ abstract final class AppTheme {
     onSurface: Color(0xFFFFFFFF),
     surfaceContainerLowest: Color(0xFF000000),
     surfaceContainerLow: Color(0xFF121212),
+    surfaceContainer: Color(0xFF1A1A1A),
+    surfaceContainerHigh: Color(0xFF202020),
     surfaceContainerHighest: Color(0xFF262626),
     onSurfaceVariant: Color(0xFFF0F0F0),
     outline: Color(0xFFFFFFFF),

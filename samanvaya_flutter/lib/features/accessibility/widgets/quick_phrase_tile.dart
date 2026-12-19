@@ -46,22 +46,18 @@ class QuickPhraseTile extends StatelessWidget {
           '$label${isFavorite ? ', favorite' : ''}. $phraseText. '
           'Category $category.',
       child: Card(
-        color: isSelected
-            ? colors.primaryContainer
-            : colors.surfaceContainerLow,
+        color: isSelected ? a11y.accentSoft : colors.surfaceContainerLow,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(a11y.cardRadius),
           side: BorderSide(
             color: isSelected
-                ? colors.primary
-                : (a11y.highContrast
-                      ? colors.onSurface
-                      : colors.outlineVariant),
+                ? (a11y.highContrast ? colors.onSurface : a11y.accent)
+                : (a11y.highContrast ? colors.onSurface : a11y.subtleBorder),
             width: isSelected ? 2.0 : a11y.borderWidth,
           ),
         ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(a11y.cardRadius),
           onTap: onTap,
           child: Padding(
             padding: EdgeInsets.all(a11y.cardPadding),
@@ -78,9 +74,7 @@ class QuickPhraseTile extends StatelessWidget {
                           Text(
                             label,
                             style: textTheme.titleMedium?.copyWith(
-                              color: isSelected
-                                  ? colors.onPrimaryContainer
-                                  : colors.onSurface,
+                              color: colors.onSurface,
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -88,7 +82,7 @@ class QuickPhraseTile extends StatelessWidget {
                             phraseText,
                             style: textTheme.bodyMedium?.copyWith(
                               color: isSelected
-                                  ? colors.onPrimaryContainer
+                                  ? colors.onSurface
                                   : colors.onSurfaceVariant,
                             ),
                           ),
@@ -97,7 +91,12 @@ class QuickPhraseTile extends StatelessWidget {
                     ),
                     if (isFavorite && onToggleFavorite == null)
                       ExcludeSemantics(
-                        child: Icon(Icons.star, color: colors.primary),
+                        child: Icon(
+                          Icons.star,
+                          color: a11y.highContrast
+                              ? colors.onSurface
+                              : a11y.accent,
+                        ),
                       ),
                   ],
                 ),
@@ -110,6 +109,7 @@ class QuickPhraseTile extends StatelessWidget {
                     if (!a11y.simplifiedLayout)
                       Chip(
                         label: Text(category),
+                        backgroundColor: a11y.secondarySurface,
                         visualDensity: VisualDensity.compact,
                       ),
                     if (onToggleFavorite != null)
@@ -124,7 +124,11 @@ class QuickPhraseTile extends StatelessWidget {
                         onPressed: onToggleFavorite,
                         icon: Icon(
                           isFavorite ? Icons.star : Icons.star_border,
-                          color: isFavorite ? colors.primary : null,
+                          color: isFavorite
+                              ? (a11y.highContrast
+                                    ? colors.onSurface
+                                    : a11y.accent)
+                              : colors.onSurfaceVariant,
                         ),
                       ),
                     if (onEdit != null)

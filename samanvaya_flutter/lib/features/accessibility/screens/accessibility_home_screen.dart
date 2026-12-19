@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/accessibility_theme_extension.dart';
+import '../../../shared/widgets/samanvaya_editorial.dart';
 import '../models/sensory_profile.dart';
 import '../widgets/alert_channel_warning_dialog.dart';
 import '../widgets/preference_toggle_tile.dart';
@@ -329,40 +330,54 @@ class _AccessibilityHomeScreenState extends State<AccessibilityHomeScreen> {
     required ColorScheme colors,
     required TextTheme textTheme,
   }) {
-    return Card(
-      child: Padding(
-        padding: EdgeInsets.all(a11y.cardPadding),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            ExcludeSemantics(
+    return SamanvayaHeroPanel(
+      eyebrow: 'ACCESSIBILITY HUB',
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          ExcludeSemantics(
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: a11y.onHeroSurface.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: a11y.onHeroSurface.withValues(alpha: 0.2),
+                  width: a11y.borderWidth,
+                ),
+              ),
               child: Icon(
                 Icons.accessibility_new_outlined,
-                size: 32,
-                color: colors.primary,
+                size: 24,
+                color: a11y.onHeroSurface,
               ),
             ),
-            SizedBox(width: a11y.itemSpacing),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    'Personalize your experience',
-                    style: textTheme.titleLarge,
+          ),
+          SizedBox(width: a11y.itemSpacing),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'Personalize your experience',
+                  style: textTheme.headlineSmall?.copyWith(
+                    color: a11y.onHeroSurface,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Adjust sensory comfort, alert delivery, visual routines, '
-                    'and quick phrases. Local preview controls emit callbacks '
-                    'only until shared services are connected.',
-                    style: textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Adjust sensory comfort, alert delivery, visual routines, '
+                  'and quick phrases. Local preview controls emit callbacks '
+                  'only until shared services are connected.',
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: a11y.onHeroMuted,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -378,6 +393,8 @@ class _AccessibilityHomeScreenState extends State<AccessibilityHomeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
+            const SamanvayaEyebrow('QUICK NAVIGATION'),
+            const SizedBox(height: 4),
             Text('Accessibility tools', style: textTheme.titleMedium),
             SizedBox(height: a11y.itemSpacing),
             Wrap(
@@ -427,15 +444,36 @@ class _AccessibilityHomeScreenState extends State<AccessibilityHomeScreen> {
             Row(
               children: <Widget>[
                 ExcludeSemantics(
-                  child: Icon(
-                    Icons.event_note_outlined,
-                    size: 28,
-                    color: colors.primary,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: a11y.secondarySurface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: a11y.highContrast
+                            ? colors.onSurface
+                            : a11y.subtleBorder,
+                        width: a11y.borderWidth,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.event_note_outlined,
+                      size: 20,
+                      color: colors.onSurface,
+                    ),
                   ),
                 ),
                 SizedBox(width: a11y.itemSpacing),
                 Expanded(
-                  child: Text('Visual Schedule', style: textTheme.titleMedium),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const SamanvayaEyebrow('DAILY ROUTINE'),
+                      const SizedBox(height: 2),
+                      Text('Visual Schedule', style: textTheme.titleMedium),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -479,7 +517,10 @@ class _AccessibilityHomeScreenState extends State<AccessibilityHomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text('Sensory & display preferences', style: textTheme.titleMedium),
+        const SamanvayaSectionHeader(
+          eyebrow: 'COMFORT & DISPLAY',
+          title: 'Sensory & display preferences',
+        ),
         SizedBox(height: a11y.itemSpacing),
         PreferenceToggleTile(
           key: const Key('toggle_sensory_friendly'),
@@ -568,7 +609,10 @@ class _AccessibilityHomeScreenState extends State<AccessibilityHomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text('Alert delivery channels', style: textTheme.titleMedium),
+        const SamanvayaSectionHeader(
+          eyebrow: 'NOTIFICATIONS',
+          title: 'Alert delivery channels',
+        ),
         SizedBox(height: a11y.itemSpacing),
         PreferenceToggleTile(
           key: const Key('toggle_audio_alerts'),
@@ -609,20 +653,15 @@ class _AccessibilityHomeScreenState extends State<AccessibilityHomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Wrap(
-          spacing: a11y.itemSpacing,
-          runSpacing: 8,
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: <Widget>[
-            Text('Quick phrases (local preview)', style: textTheme.titleMedium),
-            OutlinedButton.icon(
-              key: const Key('add_quick_phrase_button'),
-              onPressed: _addQuickPhrase,
-              icon: const Icon(Icons.add),
-              label: const Text('Add phrase'),
-            ),
-          ],
+        SamanvayaSectionHeader(
+          eyebrow: 'AAC PREVIEW',
+          title: 'Quick phrases (local preview)',
+          trailing: OutlinedButton.icon(
+            key: const Key('add_quick_phrase_button'),
+            onPressed: _addQuickPhrase,
+            icon: const Icon(Icons.add),
+            label: const Text('Add phrase'),
+          ),
         ),
         const SizedBox(height: 4),
         Text(

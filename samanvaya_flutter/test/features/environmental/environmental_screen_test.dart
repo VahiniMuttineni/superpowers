@@ -1,12 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
 
 // Serverpod's Flutter packages still build on package:flutter/material.dart.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:samanvaya/app/theme/app_theme.dart';
+import 'package:samanvaya/core/services/speech_coordinator.dart';
 import 'package:samanvaya/features/environmental/models/location_models.dart';
 import 'package:samanvaya/features/environmental/providers/environmental_controller.dart';
 import 'package:samanvaya/features/environmental/screens/environmental_screen.dart';
@@ -33,6 +36,53 @@ class _SettingsMockLocationService extends MockLocationService
   Future<bool> openAppSettings() async {
     appSettingsCalls++;
     return true;
+  }
+}
+
+class _FakeSpeechCoordinator implements SpeechCoordinator {
+  final ValueNotifier<SpeechPlaybackState> _state =
+      ValueNotifier<SpeechPlaybackState>(SpeechPlaybackState.idle);
+  final List<SpeechRequest> spoken = <SpeechRequest>[];
+  final List<SpeechOwner> stoppedOwners = <SpeechOwner>[];
+  Completer<SpeechOutcome>? pendingOutcome;
+
+  @override
+  ValueListenable<SpeechPlaybackState> get state => _state;
+
+  @override
+  Future<SpeechOutcome> speak(SpeechRequest request) async {
+    spoken.add(request);
+    _state.value = SpeechPlaybackState(
+      isSpeaking: true,
+      activeOwner: request.owner,
+      activePriority: request.priority,
+      activeText: request.text,
+    );
+    final outcome = pendingOutcome != null
+        ? await pendingOutcome!.future
+        : SpeechOutcome.completed;
+    _state.value = SpeechPlaybackState.idle;
+    return outcome;
+  }
+
+  @override
+  Future<void> stopForOwner(SpeechOwner owner) async {
+    stoppedOwners.add(owner);
+    if (pendingOutcome != null && !pendingOutcome!.isCompleted) {
+      pendingOutcome!.complete(SpeechOutcome.cancelled);
+    }
+    _state.value = SpeechPlaybackState.idle;
+  }
+
+  @override
+  Future<void> stopAll() async => stopForOwner(SpeechOwner.environmental);
+
+  @override
+  Future<void> onActiveModuleChanged(SpeechOwner? activeOwner) async {}
+
+  @override
+  void dispose() {
+    _state.dispose();
   }
 }
 
@@ -267,6 +317,54 @@ void main() {
         await tester.tap(appButton);
         await tester.pump();
         expect(location.appSettingsCalls, 1);
+      },
+    );
+
+    testWidgets(
+      'speaks explicit GPS/weather status via shared SpeechCoordinator and stops cleanly',
+      (tester) async {
+        final coordinator = _FakeSpeechCoordinator()
+          ..pendingOutcome = Completer<SpeechOutcome>();
+        addTearDown(coordinator.dispose);
+
+        await tester.pumpWidget(
+          wrap(
+            EnvironmentalScreen(
+              speechCoordinator: coordinator,
+              showMockControls: false,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('LATITUDE'), findsOneWidget);
+        expect(find.text('LONGITUDE'), findsOneWidget);
+        expect(
+          find.text('Interactive map & turn-by-turn routing not yet enabled'),
+          findsOneWidget,
+        );
+
+        final readButton = find.byKey(const Key('gps_read_status_button'));
+        await tester.ensureVisible(readButton);
+        await tester.tap(readButton);
+        await tester.pump();
+
+        expect(coordinator.spoken.length, 1);
+        final req = coordinator.spoken.single;
+        expect(req.owner, SpeechOwner.environmental);
+        expect(req.priority, SpeechPriority.explicit);
+        expect(req.interrupt, isTrue);
+        expect(req.text, contains('GPS ready at latitude'));
+        expect(req.text, contains('25.0 degrees Celsius'));
+
+        final stopButton = find.byKey(const Key('gps_stop_speech_button'));
+        expect(stopButton, findsOneWidget);
+        await tester.ensureVisible(stopButton);
+        await tester.tap(stopButton);
+        await tester.pumpAndSettle();
+
+        expect(coordinator.stoppedOwners, contains(SpeechOwner.environmental));
+        expect(find.byKey(const Key('gps_read_status_button')), findsOneWidget);
       },
     );
 

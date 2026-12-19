@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/accessibility_theme_extension.dart';
 import '../../../core/services/app_shell_contract.dart';
 import '../../../core/services/quick_phrase_service.dart';
+import '../../../shared/widgets/samanvaya_editorial.dart';
 import '../models/accessibility_feature_state.dart';
 import '../providers/quick_phrases_controller.dart';
 import '../services/aac_speech_service.dart';
@@ -285,45 +286,65 @@ class _QuickPhrasesBoardScreenState extends State<QuickPhrasesBoardScreen> {
 
     return Semantics(
       liveRegion: true,
-      child: Card(
-        child: Padding(
-          padding: EdgeInsets.all(a11y.cardPadding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  ExcludeSemantics(
-                    child: Icon(icon, color: colors.primary, size: 24),
+      child: SamanvayaHeroPanel(
+        eyebrow: 'AAC SPEECH OUTPUT',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                ExcludeSemantics(
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: a11y.onHeroSurface.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: a11y.onHeroSurface.withValues(alpha: 0.22),
+                        width: a11y.borderWidth,
+                      ),
+                    ),
+                    child: Icon(icon, color: a11y.onHeroSurface, size: 22),
                   ),
-                  SizedBox(width: a11y.itemSpacing),
-                  Expanded(
-                    child: Text(heading, style: textTheme.titleMedium),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                notice ??
-                    'Voice locale: ${_controller.effectiveVoiceLocale}. '
-                        'Explicit AAC speech works even when audio alerts are muted.',
-                style: textTheme.bodySmall?.copyWith(
-                  color: notice != null
-                      ? colors.error
-                      : colors.onSurfaceVariant,
                 ),
-              ),
-              if (isSpeaking) ...<Widget>[
-                SizedBox(height: a11y.itemSpacing),
-                OutlinedButton.icon(
-                  key: const Key('aac_stop_speech_button'),
-                  onPressed: _controller.stopSpeech,
-                  icon: const Icon(Icons.stop_circle_outlined),
-                  label: const Text('Stop speech'),
+                SizedBox(width: a11y.itemSpacing),
+                Expanded(
+                  child: Text(
+                    heading,
+                    style: textTheme.titleMedium?.copyWith(
+                      color: a11y.onHeroSurface,
+                    ),
+                  ),
                 ),
               ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              notice ??
+                  'Voice locale: ${_controller.effectiveVoiceLocale}. '
+                      'Explicit AAC speech works even when audio alerts are muted.',
+              style: textTheme.bodySmall?.copyWith(
+                color: notice != null ? a11y.onHeroSurface : a11y.onHeroMuted,
+              ),
+            ),
+            if (isSpeaking) ...<Widget>[
+              SizedBox(height: a11y.itemSpacing),
+              OutlinedButton.icon(
+                key: const Key('aac_stop_speech_button'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: a11y.onHeroSurface,
+                  side: BorderSide(
+                    color: a11y.onHeroSurface.withValues(alpha: 0.6),
+                    width: a11y.borderWidth,
+                  ),
+                ),
+                onPressed: _controller.stopSpeech,
+                icon: const Icon(Icons.stop_circle_outlined),
+                label: const Text('Stop speech'),
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );
@@ -331,21 +352,28 @@ class _QuickPhrasesBoardScreenState extends State<QuickPhrasesBoardScreen> {
 
   Widget _buildCategoryFilter(AccessibilityThemeExtension a11y) {
     final selected = _controller.selectedCategory;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        ChoiceChip(
-          label: const Text('All'),
-          selected: selected == null,
-          onSelected: (_) => _controller.selectCategory(null),
+        const SamanvayaEyebrow('FILTER BY CATEGORY'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: <Widget>[
+            ChoiceChip(
+              label: const Text('All'),
+              selected: selected == null,
+              onSelected: (_) => _controller.selectCategory(null),
+            ),
+            for (final category in _controller.availableCategories)
+              ChoiceChip(
+                label: Text(category),
+                selected: selected == category,
+                onSelected: (_) => _controller.selectCategory(category),
+              ),
+          ],
         ),
-        for (final category in _controller.availableCategories)
-          ChoiceChip(
-            label: Text(category),
-            selected: selected == category,
-            onSelected: (_) => _controller.selectCategory(category),
-          ),
       ],
     );
   }

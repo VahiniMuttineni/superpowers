@@ -14,11 +14,13 @@ import '../core/services/speech_coordinator.dart';
 import '../features/accessibility/models/sensory_profile.dart';
 import '../features/accessibility/screens/accessibility_home_screen.dart';
 import '../features/environmental/screens/environmental_screen.dart';
+import '../shared/widgets/samanvaya_editorial.dart';
 import 'placeholder_feature_screen.dart';
 
 /// Root navigation shell owned by Member 4.
 ///
-/// Matches Member 1's `AppShellBuilder` contract:
+/// Styled with Samanvaya's warm editorial ivory/espresso design system while
+/// matching Member 1's `AppShellBuilder` contract:
 /// `(dependencies) => SamanvayaHomeShell(dependencies: dependencies)`.
 class SamanvayaHomeShell extends StatefulWidget {
   const SamanvayaHomeShell({
@@ -317,6 +319,9 @@ class _HomeScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final a11y = AccessibilityThemeExtension.of(context);
     final colors = Theme.of(context).colorScheme;
+    final borderColor = a11y.highContrast
+        ? colors.onSurface
+        : a11y.subtleBorder;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -329,32 +334,61 @@ class _HomeScaffold extends StatelessWidget {
           return Scaffold(
             body: Row(
               children: <Widget>[
-                NavigationRail(
-                  extended: isExtended,
-                  selectedIndex: selectedIndex,
-                  onDestinationSelected: onTabSelected,
-                  leading: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: IconButton(
-                      key: const Key('shell_profile_button'),
-                      tooltip: 'Profile & Preferences',
-                      onPressed: () => Navigator.of(context).pushNamed(
-                        AppRoutes.accessibilityPreferences,
+                Container(
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLowest,
+                    border: Border(
+                      right: BorderSide(
+                        color: borderColor,
+                        width: a11y.borderWidth,
                       ),
-                      icon: const Icon(Icons.person_outline),
                     ),
                   ),
-                  destinations: _destinations
-                      .map(
-                        (d) => NavigationRailDestination(
-                          icon: d.icon,
-                          selectedIcon: d.selectedIcon,
-                          label: Text(d.label),
-                        ),
-                      )
-                      .toList(growable: false),
+                  child: NavigationRail(
+                    extended: isExtended,
+                    selectedIndex: selectedIndex,
+                    onDestinationSelected: onTabSelected,
+                    leading: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 16, 12, 20),
+                      child: Column(
+                        crossAxisAlignment: isExtended
+                            ? CrossAxisAlignment.start
+                            : CrossAxisAlignment.center,
+                        children: <Widget>[
+                          _BrandMark(compact: !isExtended),
+                          const SizedBox(height: 16),
+                          if (isExtended)
+                            OutlinedButton.icon(
+                              key: const Key('shell_profile_button'),
+                              onPressed: () => Navigator.of(context).pushNamed(
+                                AppRoutes.accessibilityPreferences,
+                              ),
+                              icon: const Icon(Icons.person_outline, size: 18),
+                              label: const Text('Profile'),
+                            )
+                          else
+                            IconButton(
+                              key: const Key('shell_profile_button'),
+                              tooltip: 'Profile & Preferences',
+                              onPressed: () => Navigator.of(context).pushNamed(
+                                AppRoutes.accessibilityPreferences,
+                              ),
+                              icon: const Icon(Icons.person_outline),
+                            ),
+                        ],
+                      ),
+                    ),
+                    destinations: _destinations
+                        .map(
+                          (d) => NavigationRailDestination(
+                            icon: d.icon,
+                            selectedIcon: d.selectedIcon,
+                            label: Text(d.label),
+                          ),
+                        )
+                        .toList(growable: false),
+                  ),
                 ),
-                VerticalDivider(width: 1, color: colors.outlineVariant),
                 Expanded(child: activeBody),
               ],
             ),
@@ -364,38 +398,130 @@ class _HomeScaffold extends StatelessWidget {
         return Scaffold(
           body: Column(
             children: <Widget>[
-              SafeArea(
-                bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
+              Container(
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerLowest,
+                  border: Border(
+                    bottom: BorderSide(
+                      color: borderColor,
+                      width: a11y.borderWidth,
+                    ),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: <Widget>[
-                      TextButton.icon(
-                        key: const Key('shell_profile_button'),
-                        onPressed: () => Navigator.of(context).pushNamed(
-                          AppRoutes.accessibilityPreferences,
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        const Expanded(child: _BrandMark(compact: false)),
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          key: const Key('shell_profile_button'),
+                          onPressed: () => Navigator.of(context).pushNamed(
+                            AppRoutes.accessibilityPreferences,
+                          ),
+                          icon: const Icon(Icons.person_outline, size: 18),
+                          label: const Text('Profile'),
                         ),
-                        icon: const Icon(Icons.person_outline),
-                        label: const Text('Profile'),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
               Expanded(child: activeBody),
             ],
           ),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: selectedIndex,
-            onDestinationSelected: onTabSelected,
-            destinations: _destinations,
+          bottomNavigationBar: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(color: borderColor, width: a11y.borderWidth),
+              ),
+            ),
+            child: NavigationBar(
+              selectedIndex: selectedIndex,
+              onDestinationSelected: onTabSelected,
+              destinations: _destinations,
+            ),
           ),
         );
       },
+    );
+  }
+}
+
+class _BrandMark extends StatelessWidget {
+  const _BrandMark({required this.compact});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final a11y = AccessibilityThemeExtension.of(context);
+
+    if (compact) {
+      return Semantics(
+        label: 'Samanvaya',
+        child: Container(
+          width: 36,
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: a11y.heroSurface,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            's',
+            style: textTheme.titleLarge?.copyWith(
+              color: a11y.onHeroSurface,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.6,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Semantics(
+      header: true,
+      label: 'Samanvaya Accessibility Platform',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Flexible(
+            child: Text(
+              'samanvaya',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.titleLarge?.copyWith(
+                color: colors.onSurface,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.8,
+              ),
+            ),
+          ),
+          if (!a11y.simplifiedLayout) ...<Widget>[
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                'ASSIST',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  letterSpacing: 1.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -419,42 +545,62 @@ class _AccessibilityTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a11y = AccessibilityThemeExtension.of(context);
+    final colors = Theme.of(context).colorScheme;
 
     return Column(
       children: <Widget>[
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            a11y.pagePadding,
-            8,
-            a11y.pagePadding,
-            0,
+        Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: colors.surface,
+            border: Border(
+              bottom: BorderSide(
+                color: a11y.highContrast ? colors.onSurface : a11y.subtleBorder,
+                width: a11y.borderWidth,
+              ),
+            ),
+          ),
+          padding: EdgeInsets.symmetric(
+            horizontal: a11y.pagePadding,
+            vertical: 10,
           ),
           child: Wrap(
             spacing: 8,
             runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
               OutlinedButton.icon(
                 key: const Key('shell_open_profile_button'),
-                onPressed: () => Navigator.of(context).pushNamed(
-                  AppRoutes.accessibilityPreferences,
-                ),
-                icon: const Icon(Icons.tune),
+                onPressed: () => Navigator.of(
+                  context,
+                ).pushNamed(AppRoutes.accessibilityPreferences),
+                icon: const Icon(Icons.tune, size: 18),
                 label: const Text('Profile & preferences'),
               ),
               OutlinedButton.icon(
                 key: const Key('shell_open_quick_phrases_button'),
                 onPressed: () =>
                     Navigator.of(context).pushNamed(AppRoutes.quickPhrases),
-                icon: const Icon(Icons.chat_bubble_outline),
+                icon: const Icon(Icons.chat_bubble_outline, size: 18),
                 label: const Text('Quick phrases'),
               ),
               OutlinedButton.icon(
                 key: const Key('shell_open_sign_in_button'),
                 onPressed: () =>
                     Navigator.of(context).pushNamed(AppRoutes.signIn),
-                icon: const Icon(Icons.login),
+                icon: const Icon(Icons.login, size: 18),
                 label: const Text('Sign in'),
               ),
+              if (!a11y.simplifiedLayout)
+                SamanvayaStatusPill(
+                  label: 'Local-first ready',
+                  icon: Icons.circle,
+                  backgroundColor: a11y.successSoft,
+                  foregroundColor: a11y.success,
+                  borderColor: a11y.highContrast
+                      ? colors.onSurface
+                      : a11y.success.withValues(alpha: 0.3),
+                ),
             ],
           ),
         ),

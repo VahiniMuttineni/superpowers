@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/accessibility_theme_extension.dart';
+import '../../../shared/widgets/samanvaya_editorial.dart';
 import '../models/schedule_entry.dart';
 
 /// Maps a logical [iconKey] from [ScheduleEntry] to a Material [IconData].
@@ -66,15 +67,24 @@ class ScheduleEntryCard extends StatelessWidget {
                       height: 44,
                       decoration: BoxDecoration(
                         color: entry.isCompleted
-                            ? colors.secondaryContainer
-                            : colors.primaryContainer,
-                        borderRadius: BorderRadius.circular(10),
+                            ? a11y.successSoft
+                            : a11y.secondarySurface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: a11y.highContrast
+                              ? colors.onSurface
+                              : (entry.isCompleted
+                                    ? a11y.success.withValues(alpha: 0.35)
+                                    : a11y.subtleBorder),
+                          width: a11y.borderWidth,
+                        ),
                       ),
                       child: Icon(
                         scheduleIconForKey(entry.iconKey),
+                        size: 20,
                         color: entry.isCompleted
-                            ? colors.onSecondaryContainer
-                            : colors.onPrimaryContainer,
+                            ? a11y.success
+                            : colors.onSurface,
                       ),
                     ),
                   ),
@@ -103,9 +113,22 @@ class ScheduleEntryCard extends StatelessWidget {
                                 color: colors.onSurfaceVariant,
                               ),
                             ),
-                            _StatusBadge(
-                              isCompleted: entry.isCompleted,
+                            SamanvayaStatusPill(
                               label: statusLabel,
+                              icon: entry.isCompleted
+                                  ? Icons.check_circle
+                                  : Icons.schedule,
+                              backgroundColor: entry.isCompleted
+                                  ? a11y.successSoft
+                                  : a11y.secondarySurface,
+                              foregroundColor: entry.isCompleted
+                                  ? a11y.success
+                                  : colors.onSurfaceVariant,
+                              borderColor: a11y.highContrast
+                                  ? colors.onSurface
+                                  : (entry.isCompleted
+                                        ? a11y.success.withValues(alpha: 0.35)
+                                        : a11y.subtleBorder),
                             ),
                           ],
                         ),
@@ -172,60 +195,6 @@ class ScheduleEntryCard extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({required this.isCompleted, required this.label});
-
-  final bool isCompleted;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final a11y = AccessibilityThemeExtension.of(context);
-
-    final background = isCompleted
-        ? colors.secondaryContainer
-        : colors.surfaceContainerHighest;
-    final foreground = isCompleted
-        ? colors.onSecondaryContainer
-        : colors.onSurfaceVariant;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: a11y.highContrast
-              ? colors.onSurface
-              : foreground.withValues(alpha: 0.25),
-          width: a11y.borderWidth,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          ExcludeSemantics(
-            child: Icon(
-              isCompleted ? Icons.check_circle : Icons.schedule,
-              size: 16,
-              color: foreground,
-            ),
-          ),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              label,
-              style: textTheme.labelMedium?.copyWith(color: foreground),
-            ),
-          ),
-        ],
       ),
     );
   }

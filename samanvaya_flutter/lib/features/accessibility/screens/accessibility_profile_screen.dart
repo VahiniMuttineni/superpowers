@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/accessibility_theme_extension.dart';
 import '../../../core/services/app_shell_contract.dart';
 import '../../../core/services/preferences_service.dart';
+import '../../../shared/widgets/samanvaya_editorial.dart';
 import '../providers/accessibility_profile_controller.dart';
 import '../widgets/alert_channel_warning_dialog.dart';
 import '../widgets/conflict_resolution_banner.dart';
@@ -198,9 +199,9 @@ class _AccessibilityProfileScreenState
                             textTheme,
                           ),
                           SizedBox(height: a11y.sectionSpacing),
-                          Text(
-                            'Sensory & display preferences',
-                            style: textTheme.titleMedium,
+                          const SamanvayaSectionHeader(
+                            eyebrow: 'COMFORT & DISPLAY',
+                            title: 'Sensory & display preferences',
                           ),
                           SizedBox(height: a11y.itemSpacing),
                           PreferenceToggleTile(
@@ -253,9 +254,9 @@ class _AccessibilityProfileScreenState
                           SizedBox(height: a11y.itemSpacing),
                           _buildTextScaleCard(draft, a11y, textTheme),
                           SizedBox(height: a11y.sectionSpacing),
-                          Text(
-                            'Language & captions',
-                            style: textTheme.titleMedium,
+                          const SamanvayaSectionHeader(
+                            eyebrow: 'COMMUNICATION',
+                            title: 'Language & captions',
                           ),
                           SizedBox(height: a11y.itemSpacing),
                           _buildLanguageCard(draft, a11y, textTheme),
@@ -272,9 +273,9 @@ class _AccessibilityProfileScreenState
                             ),
                           ),
                           SizedBox(height: a11y.sectionSpacing),
-                          Text(
-                            'Alert delivery channels',
-                            style: textTheme.titleMedium,
+                          const SamanvayaSectionHeader(
+                            eyebrow: 'NOTIFICATIONS',
+                            title: 'Alert delivery channels',
                           ),
                           SizedBox(height: a11y.itemSpacing),
                           PreferenceToggleTile(
@@ -331,83 +332,117 @@ class _AccessibilityProfileScreenState
     TextTheme textTheme,
   ) {
     final profile = _controller.profile;
-    return Card(
-      child: Padding(
-        padding: EdgeInsets.all(a11y.cardPadding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                ExcludeSemantics(
-                  child: CircleAvatar(
-                    backgroundColor: colors.primaryContainer,
-                    foregroundColor: colors.onPrimaryContainer,
-                    child: Icon(
-                      profile.isGuest
-                          ? Icons.person_outline
-                          : Icons.verified_user_outlined,
+    return SamanvayaHeroPanel(
+      eyebrow: profile.isGuest
+          ? 'LOCAL GUEST PROFILE'
+          : 'AUTHENTICATED PROFILE',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              ExcludeSemantics(
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: a11y.onHeroSurface.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: a11y.onHeroSurface.withValues(alpha: 0.24),
+                      width: a11y.borderWidth,
                     ),
                   ),
-                ),
-                SizedBox(width: a11y.itemSpacing),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(profile.displayName, style: textTheme.titleLarge),
-                      if (profile.email != null) ...<Widget>[
-                        const SizedBox(height: 2),
-                        Text(
-                          profile.email!,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: <Widget>[
-                          Chip(
-                            label: Text(
-                              profile.isGuest ? 'Guest mode' : 'Signed in',
-                            ),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          if (!_controller.canEditProfile)
-                            const Chip(
-                              label: Text('Profile read-only'),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                        ],
-                      ),
-                    ],
+                  child: Icon(
+                    profile.isGuest
+                        ? Icons.person_outline
+                        : Icons.verified_user_outlined,
+                    color: a11y.onHeroSurface,
                   ),
                 ),
-              ],
+              ),
+              SizedBox(width: a11y.itemSpacing),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      profile.displayName,
+                      style: textTheme.headlineSmall?.copyWith(
+                        color: a11y.onHeroSurface,
+                      ),
+                    ),
+                    if (profile.email != null) ...<Widget>[
+                      const SizedBox(height: 2),
+                      Text(
+                        profile.email!,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: a11y.onHeroMuted,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: <Widget>[
+                        SamanvayaStatusPill(
+                          label: profile.isGuest ? 'Guest mode' : 'Signed in',
+                          icon: profile.isGuest
+                              ? Icons.person_outline
+                              : Icons.verified_outlined,
+                          backgroundColor: a11y.onHeroSurface.withValues(
+                            alpha: 0.12,
+                          ),
+                          foregroundColor: a11y.onHeroSurface,
+                          borderColor: a11y.onHeroSurface.withValues(
+                            alpha: 0.28,
+                          ),
+                        ),
+                        if (!_controller.canEditProfile)
+                          SamanvayaStatusPill(
+                            label: 'Profile read-only',
+                            icon: Icons.lock_outline,
+                            backgroundColor: a11y.onHeroSurface.withValues(
+                              alpha: 0.08,
+                            ),
+                            foregroundColor: a11y.onHeroMuted,
+                            borderColor: a11y.onHeroSurface.withValues(
+                              alpha: 0.22,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (_controller.profileError != null) ...<Widget>[
+            SizedBox(height: a11y.itemSpacing),
+            Text(
+              _controller.profileError!,
+              style: textTheme.bodySmall?.copyWith(color: a11y.onHeroSurface),
             ),
-            if (_controller.profileError != null) ...<Widget>[
-              SizedBox(height: a11y.itemSpacing),
-              Text(
-                _controller.profileError!,
-                style: textTheme.bodySmall?.copyWith(color: colors.error),
-              ),
-            ],
-            if (profile.isGuest &&
-                widget.onSignInRequested != null) ...<Widget>[
-              SizedBox(height: a11y.itemSpacing),
-              FilledButton.icon(
-                key: const Key('profile_sign_in_button'),
-                onPressed: widget.onSignInRequested,
-                icon: const Icon(Icons.login),
-                label: const Text('Sign in to sync'),
-              ),
-            ],
           ],
-        ),
+          if (profile.isGuest && widget.onSignInRequested != null) ...<Widget>[
+            SizedBox(height: a11y.itemSpacing),
+            OutlinedButton.icon(
+              key: const Key('profile_sign_in_button'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: a11y.onHeroSurface,
+                side: BorderSide(
+                  color: a11y.onHeroSurface.withValues(alpha: 0.55),
+                  width: a11y.borderWidth,
+                ),
+              ),
+              onPressed: widget.onSignInRequested,
+              icon: const Icon(Icons.login),
+              label: const Text('Sign in to sync'),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -428,6 +463,15 @@ class _AccessibilityProfileScreenState
         ? 'Synced (v${prefState.baseServerVersion})'
         : 'Local guest preferences';
 
+    final isSynced =
+        !prefState.hasConflict && !prefState.isDirty && !prefState.isSyncing;
+    final iconBg = prefState.hasConflict
+        ? colors.errorContainer
+        : (prefState.isDirty ? a11y.accentSoft : a11y.successSoft);
+    final iconFg = prefState.hasConflict
+        ? colors.onErrorContainer
+        : (prefState.isDirty ? colors.onSurface : a11y.success);
+
     return Card(
       child: Padding(
         padding: EdgeInsets.all(a11y.cardPadding),
@@ -437,20 +481,42 @@ class _AccessibilityProfileScreenState
             Row(
               children: <Widget>[
                 ExcludeSemantics(
-                  child: Icon(
-                    prefState.hasConflict
-                        ? Icons.sync_problem_outlined
-                        : prefState.isDirty
-                        ? Icons.cloud_upload_outlined
-                        : Icons.cloud_done_outlined,
-                    color: prefState.hasConflict
-                        ? colors.error
-                        : colors.primary,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: iconBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: a11y.highContrast
+                            ? colors.onSurface
+                            : (isSynced
+                                  ? a11y.success.withValues(alpha: 0.35)
+                                  : a11y.subtleBorder),
+                        width: a11y.borderWidth,
+                      ),
+                    ),
+                    child: Icon(
+                      prefState.hasConflict
+                          ? Icons.sync_problem_outlined
+                          : prefState.isDirty
+                          ? Icons.cloud_upload_outlined
+                          : Icons.cloud_done_outlined,
+                      size: 20,
+                      color: iconFg,
+                    ),
                   ),
                 ),
                 SizedBox(width: a11y.itemSpacing),
                 Expanded(
-                  child: Text(statusLabel, style: textTheme.titleMedium),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const SamanvayaEyebrow('SYNC STATUS'),
+                      const SizedBox(height: 2),
+                      Text(statusLabel, style: textTheme.titleMedium),
+                    ],
+                  ),
                 ),
               ],
             ),

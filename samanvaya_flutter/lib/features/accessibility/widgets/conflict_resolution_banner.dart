@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme/accessibility_theme_extension.dart';
 import '../../../core/services/preferences_service.dart';
+import '../../../shared/widgets/samanvaya_editorial.dart';
 
 /// Accessible banner displayed when `PreferencesService` reports an
 /// optimistic-concurrency conflict between local edits and the server copy.
@@ -45,9 +46,11 @@ class ConflictResolutionBanner extends StatelessWidget {
         padding: EdgeInsets.all(a11y.cardPadding),
         decoration: BoxDecoration(
           color: colors.errorContainer,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(a11y.cardRadius),
           border: Border.all(
-            color: a11y.highContrast ? colors.onSurface : colors.error,
+            color: a11y.highContrast
+                ? colors.onSurface
+                : colors.error.withValues(alpha: 0.4),
             width: a11y.borderWidth,
           ),
         ),
@@ -58,10 +61,18 @@ class ConflictResolutionBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 ExcludeSemantics(
-                  child: Icon(
-                    Icons.sync_problem_outlined,
-                    size: 26,
-                    color: colors.onErrorContainer,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: colors.onErrorContainer.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.sync_problem_outlined,
+                      size: 22,
+                      color: colors.onErrorContainer,
+                    ),
                   ),
                 ),
                 SizedBox(width: a11y.itemSpacing),
@@ -69,6 +80,11 @@ class ConflictResolutionBanner extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
+                      SamanvayaEyebrow(
+                        'SYNC CONFLICT',
+                        color: colors.onErrorContainer,
+                      ),
+                      const SizedBox(height: 4),
                       Text(
                         'Preference sync conflict',
                         style: textTheme.titleMedium?.copyWith(

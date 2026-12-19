@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/accessibility_theme_extension.dart';
+import '../../../shared/widgets/samanvaya_editorial.dart';
 import '../models/accessibility_feature_state.dart';
 import '../models/schedule_entry.dart';
 import '../providers/visual_schedule_controller.dart';
@@ -334,34 +335,53 @@ class _VisualScheduleScreenState extends State<VisualScheduleScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Card(
-              child: Padding(
-                padding: EdgeInsets.all(a11y.cardPadding),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      '$completedCount of ${entries.length} completed',
-                      style: textTheme.titleMedium,
+            SamanvayaHeroPanel(
+              eyebrow: 'DAILY ROUTINE',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    '$completedCount of ${entries.length} completed',
+                    style: textTheme.headlineSmall?.copyWith(
+                      color: a11y.onHeroSurface,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Local-first routine · stays on your device.',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Local-first routine · stays on your device.',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: a11y.onHeroMuted,
                     ),
-                    if (!a11y.reduceMotion && entries.isNotEmpty) ...<Widget>[
-                      SizedBox(height: a11y.itemSpacing),
-                      LinearProgressIndicator(
+                  ),
+                  if (!a11y.reduceMotion && entries.isNotEmpty) ...<Widget>[
+                    SizedBox(height: a11y.itemSpacing),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
                         value: completedCount / entries.length,
+                        minHeight: 6,
+                        backgroundColor: a11y.onHeroSurface.withValues(
+                          alpha: 0.16,
+                        ),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          a11y.highContrast
+                              ? a11y.onHeroSurface
+                              : (completedCount == entries.length
+                                    ? a11y.success
+                                    : a11y.accent),
+                        ),
                       ),
-                    ],
+                    ),
                   ],
-                ),
+                ],
               ),
             ),
             SizedBox(height: a11y.sectionSpacing),
+            const SamanvayaSectionHeader(
+              eyebrow: 'TIMELINE',
+              title: 'Today’s steps',
+            ),
+            SizedBox(height: a11y.itemSpacing),
             _buildEntryList(entries: entries, a11y: a11y),
           ],
         );
@@ -372,19 +392,82 @@ class _VisualScheduleScreenState extends State<VisualScheduleScreen> {
     required List<ScheduleEntry> entries,
     required AccessibilityThemeExtension a11y,
   }) {
+    final colors = Theme.of(context).colorScheme;
+    final railColor = a11y.highContrast ? colors.onSurface : a11y.subtleBorder;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        for (var i = 0; i < entries.length; i++) ...<Widget>[
-          ScheduleEntryCard(
-            key: ValueKey<String>(entries[i].id),
-            entry: entries[i],
-            onToggleCompleted: () => _controller.toggleCompleted(entries[i].id),
-            onEdit: () => _openEditSheet(entries[i]),
-            onDelete: () => _confirmDelete(entries[i]),
-          ),
-          if (i < entries.length - 1) SizedBox(height: a11y.itemSpacing),
-        ],
+        for (var i = 0; i < entries.length; i++)
+          if (a11y.simplifiedLayout) ...<Widget>[
+            ScheduleEntryCard(
+              key: ValueKey<String>(entries[i].id),
+              entry: entries[i],
+              onToggleCompleted: () =>
+                  _controller.toggleCompleted(entries[i].id),
+              onEdit: () => _openEditSheet(entries[i]),
+              onDelete: () => _confirmDelete(entries[i]),
+            ),
+            if (i < entries.length - 1) SizedBox(height: a11y.itemSpacing),
+          ] else
+            Stack(
+              children: <Widget>[
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 20,
+                  child: ExcludeSemantics(
+                    child: Stack(
+                      alignment: Alignment.topCenter,
+                      children: <Widget>[
+                        Positioned(
+                          top: i == 0 ? 28 : 0,
+                          bottom: i == entries.length - 1 ? 28 : 0,
+                          child: Container(
+                            width: a11y.highContrast ? 2 : 1.5,
+                            color: railColor,
+                          ),
+                        ),
+                        Positioned(
+                          top: 22,
+                          child: Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: a11y.highContrast
+                                  ? colors.onSurface
+                                  : (entries[i].isCompleted
+                                        ? a11y.success
+                                        : a11y.accent),
+                              border: Border.all(
+                                color: colors.surface,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.only(
+                    left: 26,
+                    bottom: i < entries.length - 1 ? a11y.itemSpacing : 0,
+                  ),
+                  child: ScheduleEntryCard(
+                    key: ValueKey<String>(entries[i].id),
+                    entry: entries[i],
+                    onToggleCompleted: () =>
+                        _controller.toggleCompleted(entries[i].id),
+                    onEdit: () => _openEditSheet(entries[i]),
+                    onDelete: () => _confirmDelete(entries[i]),
+                  ),
+                ),
+              ],
+            ),
       ],
     );
   }

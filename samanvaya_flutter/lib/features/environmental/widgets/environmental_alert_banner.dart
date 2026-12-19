@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/accessibility_theme_extension.dart';
+import '../../../shared/widgets/samanvaya_editorial.dart';
 import '../models/environmental_alert.dart';
 
 /// Accessible banner for deterministic environmental advisories.
@@ -30,26 +31,30 @@ class EnvironmentalAlertBanner extends StatelessWidget {
       String severityLabel,
       Color background,
       Color foreground,
+      Color border,
     ) = switch (alert.severity) {
       EnvironmentalAlertSeverity.warning => (
         Icons.warning_amber_outlined,
         'Warning',
-        sensoryFriendlyMode ? colors.secondaryContainer : colors.errorContainer,
+        sensoryFriendlyMode ? a11y.accentSoft : colors.errorContainer,
+        sensoryFriendlyMode ? colors.onSurface : colors.onErrorContainer,
         sensoryFriendlyMode
-            ? colors.onSecondaryContainer
-            : colors.onErrorContainer,
+            ? a11y.accent.withValues(alpha: 0.45)
+            : colors.error.withValues(alpha: 0.35),
       ),
       EnvironmentalAlertSeverity.advisory => (
         Icons.info_outline,
         'Advisory',
-        colors.secondaryContainer,
-        colors.onSecondaryContainer,
+        a11y.accentSoft,
+        colors.onSurface,
+        a11y.accent.withValues(alpha: 0.45),
       ),
       EnvironmentalAlertSeverity.info => (
         Icons.notifications_none_outlined,
         'Info',
-        colors.surfaceContainerHighest,
+        a11y.secondarySurface,
         colors.onSurface,
+        a11y.subtleBorder,
       ),
     };
 
@@ -61,23 +66,36 @@ class EnvironmentalAlertBanner extends StatelessWidget {
         padding: EdgeInsets.all(a11y.cardPadding),
         decoration: BoxDecoration(
           color: background,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(a11y.cardRadius),
           border: Border.all(
-            color: a11y.highContrast
-                ? colors.onSurface
-                : foreground.withValues(alpha: 0.4),
+            color: a11y.highContrast ? colors.onSurface : border,
             width: a11y.borderWidth,
           ),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            ExcludeSemantics(child: Icon(icon, size: 24, color: foreground)),
+            ExcludeSemantics(
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: foreground.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 20, color: foreground),
+              ),
+            ),
             SizedBox(width: a11y.itemSpacing),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
+                  SamanvayaEyebrow(
+                    severityLabel,
+                    color: foreground,
+                  ),
+                  const SizedBox(height: 4),
                   Text(
                     '$severityLabel · ${alert.title}',
                     style: textTheme.titleSmall?.copyWith(color: foreground),

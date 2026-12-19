@@ -46,7 +46,23 @@ class PreferenceToggleTile extends StatelessWidget {
           onChanged: onChanged,
           secondary: icon == null
               ? null
-              : ExcludeSemantics(child: Icon(icon, color: colors.primary)),
+              : ExcludeSemantics(
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: a11y.secondarySurface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: a11y.highContrast
+                            ? colors.onSurface
+                            : a11y.subtleBorder,
+                        width: a11y.borderWidth,
+                      ),
+                    ),
+                    child: Icon(icon, size: 20, color: colors.onSurface),
+                  ),
+                ),
           title: Text(title, style: textTheme.titleMedium),
           subtitle: Padding(
             padding: const EdgeInsets.only(top: 4),

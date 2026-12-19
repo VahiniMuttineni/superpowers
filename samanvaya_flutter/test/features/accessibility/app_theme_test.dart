@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:samanvaya/app/routes/app_routes.dart';
 import 'package:samanvaya/app/theme/accessibility_theme_extension.dart';
 import 'package:samanvaya/app/theme/app_theme.dart';
+import 'package:samanvaya/app/theme/samanvaya_colors.dart';
 
 void main() {
   group('AppRoutes', () {
@@ -106,6 +107,22 @@ void main() {
       );
       expect(dark.colorScheme.surface, Colors.black);
       expect(dark.colorScheme.onSurface, Colors.white);
+    });
+
+    test('builds warm editorial light palette tokens', () {
+      final theme = AppTheme.build();
+      final a11y = theme.extension<AccessibilityThemeExtension>()!;
+
+      expect(theme.scaffoldBackgroundColor, SamanvayaColors.ivory);
+      expect(theme.colorScheme.surface, SamanvayaColors.ivory);
+      expect(theme.colorScheme.onSurface, SamanvayaColors.espresso);
+      expect(theme.colorScheme.primary, SamanvayaColors.primaryButton);
+      expect(theme.colorScheme.surfaceContainerLow, SamanvayaColors.card);
+      expect(a11y.secondarySurface, SamanvayaColors.cream);
+      expect(a11y.subtleBorder, SamanvayaColors.border);
+      expect(a11y.accent, SamanvayaColors.bronze);
+      expect(a11y.success, SamanvayaColors.sage);
+      expect(a11y.heroSurface, SamanvayaColors.espresso);
     });
 
     test('builds sensory-friendly and reduce-motion themes', () {
