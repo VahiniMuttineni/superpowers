@@ -10,6 +10,10 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:samanvaya_server/src/generated/preferences/user_preferences_input.dart'
+    as _i0meqnnr;
+import 'package:samanvaya_server/src/generated/quick_phrases/quick_phrase_input.dart'
+    as _io1kxh53;
 import 'package:serverpod/serverpod.dart' as _is;
 import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
     as _iacs;
@@ -18,6 +22,8 @@ import 'package:serverpod_auth_idp_server/serverpod_auth_idp_server.dart'
 import '../auth/email_idp_endpoint.dart' as _iuc1hd5t;
 import '../auth/jwt_refresh_endpoint.dart' as _inwq3ztq;
 import '../greetings/greeting_endpoint.dart' as _il624ik7;
+import '../preferences/user_preferences_endpoint.dart' as _ic19fj7b;
+import '../quick_phrases/quick_phrase_endpoint.dart' as _i2alyjx0;
 
 class Endpoints extends _is.EndpointDispatch {
   @override
@@ -48,6 +54,18 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'greeting',
+          null,
+        ),
+      'userPreferences': _ic19fj7b.UserPreferencesEndpoint()
+        ..initialize(
+          server,
+          'userPreferences',
+          null,
+        ),
+      'quickPhrase': _i2alyjx0.QuickPhraseEndpoint()
+        ..initialize(
+          server,
+          'quickPhrase',
           null,
         ),
     };
@@ -367,6 +385,164 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['name'],
                   ),
+        ),
+      },
+    );
+    connectors['userPreferences'] = _is.EndpointConnector(
+      name: 'userPreferences',
+      endpoint: endpoints['userPreferences']!,
+      methodConnectors: {
+        'getMyPreferences': _is.MethodConnector(
+          name: 'getMyPreferences',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['userPreferences']
+                          as _ic19fj7b.UserPreferencesEndpoint)
+                      .getMyPreferences(session),
+        ),
+        'saveMyPreferences': _is.MethodConnector(
+          name: 'saveMyPreferences',
+          params: {
+            'input': _is.ParameterDescription(
+              name: 'input',
+              type: _is.getType<_i0meqnnr.UserPreferencesInput>(),
+              nullable: false,
+            ),
+            'expectedVersion': _is.ParameterDescription(
+              name: 'expectedVersion',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['userPreferences']
+                          as _ic19fj7b.UserPreferencesEndpoint)
+                      .saveMyPreferences(
+                        session,
+                        params['input'],
+                        params['expectedVersion'],
+                      ),
+        ),
+        'resetMyPreferences': _is.MethodConnector(
+          name: 'resetMyPreferences',
+          params: {
+            'expectedVersion': _is.ParameterDescription(
+              name: 'expectedVersion',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['userPreferences']
+                          as _ic19fj7b.UserPreferencesEndpoint)
+                      .resetMyPreferences(
+                        session,
+                        params['expectedVersion'],
+                      ),
+        ),
+      },
+    );
+    connectors['quickPhrase'] = _is.EndpointConnector(
+      name: 'quickPhrase',
+      endpoint: endpoints['quickPhrase']!,
+      methodConnectors: {
+        'listMyPhrases': _is.MethodConnector(
+          name: 'listMyPhrases',
+          params: {
+            'category': _is.ParameterDescription(
+              name: 'category',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['quickPhrase'] as _i2alyjx0.QuickPhraseEndpoint)
+                      .listMyPhrases(
+                        session,
+                        category: params['category'],
+                      ),
+        ),
+        'createPhrase': _is.MethodConnector(
+          name: 'createPhrase',
+          params: {
+            'input': _is.ParameterDescription(
+              name: 'input',
+              type: _is.getType<_io1kxh53.QuickPhraseInput>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['quickPhrase'] as _i2alyjx0.QuickPhraseEndpoint)
+                      .createPhrase(
+                        session,
+                        params['input'],
+                      ),
+        ),
+        'updatePhrase': _is.MethodConnector(
+          name: 'updatePhrase',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'input': _is.ParameterDescription(
+              name: 'input',
+              type: _is.getType<_io1kxh53.QuickPhraseInput>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['quickPhrase'] as _i2alyjx0.QuickPhraseEndpoint)
+                      .updatePhrase(
+                        session,
+                        params['id'],
+                        params['input'],
+                      ),
+        ),
+        'deletePhrase': _is.MethodConnector(
+          name: 'deletePhrase',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['quickPhrase'] as _i2alyjx0.QuickPhraseEndpoint)
+                      .deletePhrase(
+                        session,
+                        params['id'],
+                      ),
         ),
       },
     );

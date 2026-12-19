@@ -59,7 +59,8 @@ Check out **only** your assigned branch:
 5. [x] `lib/core/services/app_shell_contract.dart` — `AppShellBuilder` typedef & `AppDependenciesScope` (`InheritedWidget`) ready for Member 4's `SamanvayaHomeShell`.
 6. [ ] `lib/main.dart` wiring *(once Member 4 delivers `SamanvayaHomeShell`)*.
 7. [x] Stage 5.3 database models & migration: `user_preferences.spy.yaml`, `quick_phrase.spy.yaml`, and migration `20261219100158768-preferences-and-quick-phrases` (applied to local dev DB; `bigint`/`bigserial` columns verified).
-8. [ ] *(Stage 5.4 follow-up, non-blocking for Checkpoint 1)*: `UserPreferencesEndpoint`, `QuickPhraseEndpoint`, and real Serverpod-backed adapters.
+8. [x] Stage 5.4 backend RPC endpoints: `UserPreferencesEndpoint` (`client.userPreferences`) and `QuickPhraseEndpoint` (`client.quickPhrase`) implemented, generated, and verified with PostgreSQL-backed integration tests.
+9. [ ] *(Next stage, non-blocking for mock mode)*: Real Serverpod-backed Flutter adapters + `shared_preferences` local caching wired into `AppDependencies`.
 
 ### Member 2 Deliverables (`feature/member-2`)
 1. `BlindAssistanceScreen` placeholder entry screen (renders accessible layout with `loading`/`success`/`error`/`unavailable` preview states).

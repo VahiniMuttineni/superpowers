@@ -31,7 +31,7 @@ Rules:
 
 ## 3. Developing Independently with Mocks (No DB or Cloud Required)
 
-Member 1's shared mock services are **implemented and in-memory** (data resets on app restart). Real Serverpod-backed mode is **not** implemented yet — passing `AppConfig(useMockServices: false)` (or `--dart-define=USE_MOCK_SERVICES=false`) throws `UnimplementedError` instead of silently falling back to mocks.
+Member 1's shared mock services are **implemented and in-memory** (data resets on app restart). Serverpod RPC endpoints (`client.userPreferences`, `client.quickPhrase`) are **implemented and tested on the server** (Stage 5.4), while real Serverpod-backed Flutter adapters are **not** wired yet — passing `AppConfig(useMockServices: false)` (or `--dart-define=USE_MOCK_SERVICES=false`) still throws `UnimplementedError` instead of silently falling back to mocks.
 
 ```dart
 final deps = await AppDependencies.initializeForBootstrap(); // default mock mode

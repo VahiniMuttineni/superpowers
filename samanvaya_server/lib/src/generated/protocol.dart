@@ -11,6 +11,8 @@
 // ignore_for_file: dead_code, unnecessary_type_check
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:samanvaya_server/src/generated/quick_phrases/quick_phrase.dart'
+    as _iffcrbtr;
 import 'package:serverpod/protocol.dart' as _isp;
 import 'package:serverpod/serverpod.dart' as _is;
 import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
@@ -19,10 +21,24 @@ import 'package:serverpod_auth_idp_server/serverpod_auth_idp_server.dart'
     as _iais;
 import 'greetings/greeting.dart' as _izw8z7ou;
 import 'preferences/user_preferences.dart' as _i9i0ukmg;
+import 'preferences/user_preferences_input.dart' as _iv42mxsc;
+import 'preferences/user_preferences_save_result.dart' as _ikiqr47p;
+import 'preferences/user_preferences_validation_exception.dart' as _iu83bdjf;
 import 'quick_phrases/quick_phrase.dart' as _i5khsyvr;
+import 'quick_phrases/quick_phrase_api_limit_exception.dart' as _i224ig9j;
+import 'quick_phrases/quick_phrase_api_not_found_exception.dart' as _i3xf99t5;
+import 'quick_phrases/quick_phrase_api_validation_exception.dart' as _is48b76r;
+import 'quick_phrases/quick_phrase_input.dart' as _idgmnvam;
 export 'greetings/greeting.dart';
 export 'preferences/user_preferences.dart';
+export 'preferences/user_preferences_input.dart';
+export 'preferences/user_preferences_save_result.dart';
+export 'preferences/user_preferences_validation_exception.dart';
 export 'quick_phrases/quick_phrase.dart';
+export 'quick_phrases/quick_phrase_api_limit_exception.dart';
+export 'quick_phrases/quick_phrase_api_not_found_exception.dart';
+export 'quick_phrases/quick_phrase_api_validation_exception.dart';
+export 'quick_phrases/quick_phrase_input.dart';
 
 class Protocol extends _is.DatabaseSerializationManager
     implements _is.DatabaseProtocolDeserializationProvider {
@@ -39,10 +55,25 @@ class Protocol extends _is.DatabaseSerializationManager
         types: const [
           _is.getType<_izw8z7ou.Greeting>,
           _is.getType<_i9i0ukmg.UserPreferences>,
+          _is.getType<_iv42mxsc.UserPreferencesInput>,
+          _is.getType<_ikiqr47p.UserPreferencesSaveResult>,
+          _is.getType<_iu83bdjf.UserPreferencesValidationException>,
           _is.getType<_i5khsyvr.QuickPhrase>,
+          _is.getType<_i224ig9j.QuickPhraseApiLimitException>,
+          _is.getType<_i3xf99t5.QuickPhraseApiNotFoundException>,
+          _is.getType<_is48b76r.QuickPhraseApiValidationException>,
+          _is.getType<_idgmnvam.QuickPhraseInput>,
           _is.getType<_izw8z7ou.Greeting?>,
           _is.getType<_i9i0ukmg.UserPreferences?>,
+          _is.getType<_iv42mxsc.UserPreferencesInput?>,
+          _is.getType<_ikiqr47p.UserPreferencesSaveResult?>,
+          _is.getType<_iu83bdjf.UserPreferencesValidationException?>,
           _is.getType<_i5khsyvr.QuickPhrase?>,
+          _is.getType<_i224ig9j.QuickPhraseApiLimitException?>,
+          _is.getType<_i3xf99t5.QuickPhraseApiNotFoundException?>,
+          _is.getType<_is48b76r.QuickPhraseApiValidationException?>,
+          _is.getType<_idgmnvam.QuickPhraseInput?>,
+          _is.getType<List<_iffcrbtr.QuickPhrase>>,
         ],
         modules: const [
           _iais.Protocol.new,
@@ -52,7 +83,14 @@ class Protocol extends _is.DatabaseSerializationManager
         classNames: const [
           'Greeting',
           'UserPreferences',
+          'UserPreferencesInput',
+          'UserPreferencesSaveResult',
+          'UserPreferencesValidationException',
           'QuickPhrase',
+          'QuickPhraseApiLimitException',
+          'QuickPhraseApiNotFoundException',
+          'QuickPhraseApiValidationException',
+          'QuickPhraseInput',
         ],
       );
 
@@ -366,8 +404,29 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i9i0ukmg.UserPreferences) {
       return _i9i0ukmg.UserPreferences.fromJson(data) as T;
     }
+    if (t == _iv42mxsc.UserPreferencesInput) {
+      return _iv42mxsc.UserPreferencesInput.fromJson(data) as T;
+    }
+    if (t == _ikiqr47p.UserPreferencesSaveResult) {
+      return _ikiqr47p.UserPreferencesSaveResult.fromJson(data) as T;
+    }
+    if (t == _iu83bdjf.UserPreferencesValidationException) {
+      return _iu83bdjf.UserPreferencesValidationException.fromJson(data) as T;
+    }
     if (t == _i5khsyvr.QuickPhrase) {
       return _i5khsyvr.QuickPhrase.fromJson(data) as T;
+    }
+    if (t == _i224ig9j.QuickPhraseApiLimitException) {
+      return _i224ig9j.QuickPhraseApiLimitException.fromJson(data) as T;
+    }
+    if (t == _i3xf99t5.QuickPhraseApiNotFoundException) {
+      return _i3xf99t5.QuickPhraseApiNotFoundException.fromJson(data) as T;
+    }
+    if (t == _is48b76r.QuickPhraseApiValidationException) {
+      return _is48b76r.QuickPhraseApiValidationException.fromJson(data) as T;
+    }
+    if (t == _idgmnvam.QuickPhraseInput) {
+      return _idgmnvam.QuickPhraseInput.fromJson(data) as T;
     }
     if (t == _is.getType<_izw8z7ou.Greeting?>()) {
       return (data != null ? _izw8z7ou.Greeting.fromJson(data) : null) as T;
@@ -376,8 +435,54 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _i9i0ukmg.UserPreferences.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_iv42mxsc.UserPreferencesInput?>()) {
+      return (data != null
+              ? _iv42mxsc.UserPreferencesInput.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_ikiqr47p.UserPreferencesSaveResult?>()) {
+      return (data != null
+              ? _ikiqr47p.UserPreferencesSaveResult.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_iu83bdjf.UserPreferencesValidationException?>()) {
+      return (data != null
+              ? _iu83bdjf.UserPreferencesValidationException.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _is.getType<_i5khsyvr.QuickPhrase?>()) {
       return (data != null ? _i5khsyvr.QuickPhrase.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i224ig9j.QuickPhraseApiLimitException?>()) {
+      return (data != null
+              ? _i224ig9j.QuickPhraseApiLimitException.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_i3xf99t5.QuickPhraseApiNotFoundException?>()) {
+      return (data != null
+              ? _i3xf99t5.QuickPhraseApiNotFoundException.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_is48b76r.QuickPhraseApiValidationException?>()) {
+      return (data != null
+              ? _is48b76r.QuickPhraseApiValidationException.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_idgmnvam.QuickPhraseInput?>()) {
+      return (data != null ? _idgmnvam.QuickPhraseInput.fromJson(data) : null)
+          as T;
+    }
+    if (t == List<_iffcrbtr.QuickPhrase>) {
+      return (data as List)
+              .map((e) => deserialize<_iffcrbtr.QuickPhrase>(e))
+              .toList()
+          as T;
     }
     final modules = deserializationMetadata.modulesForDeserialization(
       t,
@@ -396,7 +501,17 @@ class Protocol extends _is.DatabaseSerializationManager
     return switch (type) {
       _izw8z7ou.Greeting => 'Greeting',
       _i9i0ukmg.UserPreferences => 'UserPreferences',
+      _iv42mxsc.UserPreferencesInput => 'UserPreferencesInput',
+      _ikiqr47p.UserPreferencesSaveResult => 'UserPreferencesSaveResult',
+      _iu83bdjf.UserPreferencesValidationException =>
+        'UserPreferencesValidationException',
       _i5khsyvr.QuickPhrase => 'QuickPhrase',
+      _i224ig9j.QuickPhraseApiLimitException => 'QuickPhraseApiLimitException',
+      _i3xf99t5.QuickPhraseApiNotFoundException =>
+        'QuickPhraseApiNotFoundException',
+      _is48b76r.QuickPhraseApiValidationException =>
+        'QuickPhraseApiValidationException',
+      _idgmnvam.QuickPhraseInput => 'QuickPhraseInput',
       _ => null,
     };
   }
@@ -415,8 +530,22 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'Greeting';
       case _i9i0ukmg.UserPreferences():
         return 'UserPreferences';
+      case _iv42mxsc.UserPreferencesInput():
+        return 'UserPreferencesInput';
+      case _ikiqr47p.UserPreferencesSaveResult():
+        return 'UserPreferencesSaveResult';
+      case _iu83bdjf.UserPreferencesValidationException():
+        return 'UserPreferencesValidationException';
       case _i5khsyvr.QuickPhrase():
         return 'QuickPhrase';
+      case _i224ig9j.QuickPhraseApiLimitException():
+        return 'QuickPhraseApiLimitException';
+      case _i3xf99t5.QuickPhraseApiNotFoundException():
+        return 'QuickPhraseApiNotFoundException';
+      case _is48b76r.QuickPhraseApiValidationException():
+        return 'QuickPhraseApiValidationException';
+      case _idgmnvam.QuickPhraseInput():
+        return 'QuickPhraseInput';
     }
     className = _iais.Protocol().getClassNameForObject(data);
     if (className != null) {
@@ -449,8 +578,35 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'UserPreferences') {
       return deserialize<_i9i0ukmg.UserPreferences>(data['data']);
     }
+    if (dataClassName == 'UserPreferencesInput') {
+      return deserialize<_iv42mxsc.UserPreferencesInput>(data['data']);
+    }
+    if (dataClassName == 'UserPreferencesSaveResult') {
+      return deserialize<_ikiqr47p.UserPreferencesSaveResult>(data['data']);
+    }
+    if (dataClassName == 'UserPreferencesValidationException') {
+      return deserialize<_iu83bdjf.UserPreferencesValidationException>(
+        data['data'],
+      );
+    }
     if (dataClassName == 'QuickPhrase') {
       return deserialize<_i5khsyvr.QuickPhrase>(data['data']);
+    }
+    if (dataClassName == 'QuickPhraseApiLimitException') {
+      return deserialize<_i224ig9j.QuickPhraseApiLimitException>(data['data']);
+    }
+    if (dataClassName == 'QuickPhraseApiNotFoundException') {
+      return deserialize<_i3xf99t5.QuickPhraseApiNotFoundException>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'QuickPhraseApiValidationException') {
+      return deserialize<_is48b76r.QuickPhraseApiValidationException>(
+        data['data'],
+      );
+    }
+    if (dataClassName == 'QuickPhraseInput') {
+      return deserialize<_idgmnvam.QuickPhraseInput>(data['data']);
     }
     if (dataClassName.startsWith('serverpod_auth_idp.')) {
       return _iais.Protocol().deserializeByClassName({

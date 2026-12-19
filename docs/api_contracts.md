@@ -1,8 +1,8 @@
 # API & Service Contracts — Samanvaya
 
-> **Status:** Stage 5.2 Shared Core Interfaces & Mocks Implemented (branch: `integration`).
+> **Status:** Stage 5.4 Backend Endpoints Implemented & Tested (branch: `integration`).
 >
-> Member 1's shared Flutter interfaces, in-memory mocks, and DI container are implemented in `samanvaya_flutter/lib/core/`. Serverpod backend endpoints (`UserPreferencesEndpoint`, `QuickPhraseEndpoint`) and feature modules are **not** implemented yet. Requesting `AppConfig(useMockServices: false)` throws `UnimplementedError` instead of silently falling back to mocks.
+> Member 1's shared Flutter interfaces/mocks, Serverpod database models/migrations (`20261219100158768-preferences-and-quick-phrases`), and authenticated Serverpod RPC endpoints (`UserPreferencesEndpoint`, `QuickPhraseEndpoint`) are implemented and verified with PostgreSQL-backed integration tests. Real Flutter Serverpod-backed service adapters are **not** wired yet (`AppConfig(useMockServices: false)` still throws `UnimplementedError`).
 
 ## 1. Contract Classification Legend
 
@@ -36,13 +36,14 @@ Existing DTO: `Greeting` (`samanvaya_server/lib/src/greetings/greeting.spy.yaml`
 - **Offline behavior:** Display cached profile name/email (or "Guest") when offline.
 - **Mock:** `MockAccessibilityProfileService` returns a guest or sample local profile.
 
-### 3.2 `UserPreferencesEndpoint` (Serverpod RPC — Planned)
+### 3.2 `UserPreferencesEndpoint` (Serverpod RPC — **Implemented**)
+- **Status:** Implemented & verified with DB-backed integration tests (Stage 5.4)
 - **Kind:** Serverpod RPC (`samanvaya_server/lib/src/preferences/user_preferences_endpoint.dart`)
 - **Owner:** Member 1 | **Consumers:** `PreferencesService` (shared across Members 2, 3, 4)
 - **Auth:** `requireLogin => true`; `authUserId` always derived from `session.authenticated?.authUserId`.
 - **Methods:**
   ```dart
-  Future<UserPreferences?> getMyPreferences(Session session)
+  Future<UserPreferences> getMyPreferences(Session session)
   Future<UserPreferencesSaveResult> saveMyPreferences(
     Session session,
     UserPreferencesInput input,
@@ -53,15 +54,17 @@ Existing DTO: `Greeting` (`samanvaya_server/lib/src/greetings/greeting.spy.yaml`
     int? expectedVersion,
   )
   ```
-- **Input / Output models:**
+- **Input / Output / Exception models (`.spy.yaml` DTOs, no schema change):**
   - `UserPreferencesInput`: `preferredLanguage`, `voiceLocale?`, `textScale`, `highContrast`, `reduceMotion`, `sensoryFriendlyMode`, `simplifiedLayout`, `captionsEnabled`, `audioAlertsEnabled`, `hapticAlertsEnabled`, `visualAlertsEnabled`.
   - `UserPreferencesSaveResult`: `conflict: bool`, `preferences: UserPreferences` (saved row on success; latest server row on conflict).
-- **Validation:** BCP-47 tags (max 16 chars), `textScale` finite in `[0.8, 2.0]`, booleans.
-- **Concurrency / error handling:** Create expects `expectedVersion == null` (`version = 1`). Update checks `expectedVersion == current.version` atomically and increments `version + 1`. Stale `expectedVersion` returns `conflict: true` with current server row — **never silently overwrites unsynced local edits**. Invalid inputs throw serializable validation exception.
-- **Permissions / offline:** No device permissions. Offline calls defer to local cache inside `PreferencesService`.
-- **Mock:** In-memory `MockPreferencesService`.
+  - `UserPreferencesValidationException(field, message)` (distinct name to avoid colliding with Flutter's `PreferencesValidationException`).
+- **Concurrency:** `getMyPreferences` uses atomic `INSERT ... ON CONFLICT ("authUserId") DO NOTHING` inside a transaction to initialize defaults at `version = 1`. `saveMyPreferences` uses `LockMode.forUpdate`; matching `expectedVersion` increments `version + 1`, while stale/null versions against an existing row (or concurrent first-time insert race) return `conflict: true` with the latest server row without overwriting.
+- **Validation:** BCP-47 tags (max 16 chars; blank `voiceLocale` normalized to `null`), `textScale` finite in `[0.8, 2.0]` (non-finite doubles also rejected by JSON serialization).
+- **Permissions / offline:** No device permissions. Offline calls continue using `PreferencesService` local state.
+- **Mock:** In-memory `MockPreferencesService` (real Flutter adapter pending).
 
-### 3.3 `QuickPhraseEndpoint` (Serverpod RPC — Planned)
+### 3.3 `QuickPhraseEndpoint` (Serverpod RPC — **Implemented**)
+- **Status:** Implemented & verified with DB-backed integration tests (Stage 5.4)
 - **Kind:** Serverpod RPC (`samanvaya_server/lib/src/quick_phrases/quick_phrase_endpoint.dart`)
 - **Owner:** Member 1 | **Consumers:** Member 4 (`QuickPhraseService`)
 - **Auth:** `requireLogin => true`; strictly scoped to `session.authenticated?.authUserId`.
@@ -72,13 +75,13 @@ Existing DTO: `Greeting` (`samanvaya_server/lib/src/greetings/greeting.spy.yaml`
   Future<QuickPhrase> updatePhrase(Session session, int id, QuickPhraseInput input)
   Future<void> deletePhrase(Session session, int id)
   ```
-- **Input / Output models:**
+- **Input / Output / Exception models (`.spy.yaml` DTOs, no schema change):**
   - `QuickPhraseInput`: `label` (`1..60`), `phraseText` (`1..300`), `category` (`1..32`, default `'general'`), `locale` (BCP-47 max 16, default `'en'`), `sortOrder` (`>= 0`), `isFavorite` (`bool`).
   - `QuickPhrase`: includes server-assigned `id`, `authUserId`, `createdAt`, `updatedAt`.
+  - Exceptions: `QuickPhraseApiValidationException(field, message)`, `QuickPhraseApiNotFoundException(id)`, `QuickPhraseApiLimitException(maxCount)` (distinct names to avoid colliding with Flutter's `QuickPhrase*Exception`).
 - **Ordering:** `isFavorite DESC`, `sortOrder ASC`, `id ASC`.
-- **Validation / errors:** Enforces lengths, locale regex, `sortOrder >= 0`, proposed cap `100` phrases/user, and row ownership on update/delete (throws typed not-found/unauthorized/validation exception).
-- **Permissions / offline:** No device permissions. Offline/guest reads default starter phrases + local edits via `QuickPhraseService`.
-- **Mock:** `MockQuickPhraseService` seeded with starter English AAC phrases.
+- **Validation / concurrency:** Enforces lengths, category slug, BCP-47 locale, `sortOrder >= 0`, ownership on update/delete (throws `QuickPhraseApiNotFoundException` without revealing cross-user existence), and a **concurrency-safe 100-phrase cap** serialized per user via `pg_advisory_xact_lock(hashtextextended(@lockKey, 0))`.
+- **Permissions / offline:** No device permissions. Offline/guest reads default starter phrases via `MockQuickPhraseService` (real Flutter adapter pending).
 
 ### 3.4 Shared `PreferencesService` & DI Contract (Implemented — Local Dart Interface)
 - **Kind:** Local Dart interface (`samanvaya_flutter/lib/core/services/preferences_service.dart`)

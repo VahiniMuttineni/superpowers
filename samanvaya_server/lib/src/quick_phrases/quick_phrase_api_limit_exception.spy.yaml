@@ -1,0 +1,5 @@
+### Serializable limit error raised when creating a phrase exceeds the per-user maximum.
+exception: QuickPhraseApiLimitException
+fields:
+  ### Maximum number of saved phrases allowed per authenticated user.
+  maxCount: int

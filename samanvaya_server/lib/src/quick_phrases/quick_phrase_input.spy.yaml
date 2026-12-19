@@ -1,0 +1,15 @@
+### Editable input payload for creating or updating an AAC quick phrase.
+class: QuickPhraseInput
+fields:
+  ### Short button label (validated server-side to 1 - 60 characters).
+  label: String
+  ### Full phrase text to speak or display (validated server-side to 1 - 300 characters).
+  phraseText: String
+  ### Lowercase category slug (1 - 32 characters; default 'general').
+  category: String, default='general'
+  ### Phrase BCP-47 locale tag (max 16 characters; default 'en').
+  locale: String, default='en'
+  ### Explicit display order index (>= 0).
+  sortOrder: int, default=0
+  ### Marks phrases pinned ahead of standard sort order.
+  isFavorite: bool, default=false

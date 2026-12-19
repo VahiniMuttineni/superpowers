@@ -1,0 +1,5 @@
+### Serializable not-found error raised when a phrase does not exist or is not owned by the caller.
+exception: QuickPhraseApiNotFoundException
+fields:
+  ### Identifier of the missing or inaccessible quick phrase.
+  id: int
