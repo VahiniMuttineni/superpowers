@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:samanvaya/core/services/mock_preferences_service.dart';
 import 'package:samanvaya/core/services/mock_quick_phrase_service.dart';
@@ -268,5 +271,240 @@ void main() {
         expect(controller.speakingPhraseId, isNull);
       },
     );
+
+    test(
+      'clearData removes previous account phrases immediately and on error',
+      () async {
+        final quickPhrases = _ControlledQuickPhraseService();
+        final prefs = MockPreferencesService();
+        final speech = MockAacSpeechService();
+        final controller = QuickPhrasesController(
+          quickPhraseService: quickPhrases,
+          preferencesService: prefs,
+          speechService: speech,
+        );
+        addTearDown(() {
+          controller.dispose();
+          speech.dispose();
+          prefs.dispose();
+          quickPhrases.dispose();
+        });
+
+        quickPhrases.setPhrases(const <QuickPhraseItem>[
+          QuickPhraseItem(
+            id: 1,
+            label: 'Private Account Phrase',
+            phraseText: 'Account A secret text',
+            category: 'general',
+            locale: 'en',
+            sortOrder: 0,
+            isFavorite: false,
+            isSynced: true,
+          ),
+        ]);
+        await controller.load();
+        expect(controller.phrases.single.label, 'Private Account Phrase');
+
+        final failingReload = Completer<void>();
+        quickPhrases.nextLoadFuture = failingReload.future;
+
+        final reloadFuture = controller.load(clearData: true);
+        // Immediately cleared while reloading (never shown during transition).
+        expect(controller.state.isLoading, isTrue);
+        expect(controller.state.data, isNull);
+        expect(controller.phrases, isEmpty);
+
+        // Even when the post-switch reload fails, prior data is not restored.
+        failingReload.completeError(Exception('Network unavailable'));
+        await reloadFuture;
+
+        expect(controller.state.isError, isTrue);
+        expect(controller.state.data, isNull);
+        expect(controller.phrases, isEmpty);
+      },
+    );
+
+    test(
+      'delayed load completion or failure cannot overwrite newer auth state',
+      () async {
+        final quickPhrases = _ControlledQuickPhraseService();
+        final prefs = MockPreferencesService();
+        final speech = MockAacSpeechService();
+        final controller = QuickPhrasesController(
+          quickPhraseService: quickPhrases,
+          preferencesService: prefs,
+          speechService: speech,
+        );
+        addTearDown(() {
+          controller.dispose();
+          speech.dispose();
+          prefs.dispose();
+          quickPhrases.dispose();
+        });
+
+        // Start a slow load for Account A.
+        final accountALoad = Completer<void>();
+        quickPhrases.nextLoadFuture = accountALoad.future;
+        final firstFuture = controller.load(clearData: true);
+
+        // Auth switches to guest/Account B and finishes quickly.
+        final accountBLoad = Completer<void>();
+        quickPhrases.nextLoadFuture = accountBLoad.future;
+        final secondFuture = controller.load(clearData: true);
+
+        quickPhrases.setPhrases(const <QuickPhraseItem>[
+          QuickPhraseItem(
+            id: 2,
+            label: 'Guest Phrase',
+            phraseText: 'Local guest text',
+            category: 'general',
+            locale: 'en',
+            sortOrder: 0,
+            isFavorite: false,
+            isSynced: false,
+          ),
+        ]);
+        accountBLoad.complete();
+        await secondFuture;
+
+        expect(controller.state.isSuccess, isTrue);
+        expect(controller.phrases.single.label, 'Guest Phrase');
+
+        // Track notifications so a stale completion cannot emit or overwrite.
+        var notifyCountAfterB = 0;
+        void listener() => notifyCountAfterB++;
+        controller.addListener(listener);
+        addTearDown(() => controller.removeListener(listener));
+
+        // Stale Account A request later resolves (without changing active user
+        // notifier, matching ServerpodQuickPhraseService's sessionEpoch guard).
+        accountALoad.complete();
+        await firstFuture;
+
+        expect(notifyCountAfterB, 0);
+        expect(controller.state.isSuccess, isTrue);
+        expect(controller.phrases.single.label, 'Guest Phrase');
+
+        // Repeat with a delayed Account A failure after Account B succeeded.
+        final staleFailure = Completer<void>();
+        quickPhrases.nextLoadFuture = staleFailure.future;
+        final thirdFuture = controller.load(clearData: true);
+
+        final freshSuccess = Completer<void>();
+        quickPhrases.nextLoadFuture = freshSuccess.future;
+        final fourthFuture = controller.load(clearData: true);
+        quickPhrases.setPhrases(const <QuickPhraseItem>[
+          QuickPhraseItem(
+            id: 3,
+            label: 'Fresh Account',
+            phraseText: 'Fresh text',
+            category: 'general',
+            locale: 'en',
+            sortOrder: 0,
+            isFavorite: false,
+            isSynced: true,
+          ),
+        ]);
+        freshSuccess.complete();
+        await fourthFuture;
+
+        final notifyCountBeforeStaleError = notifyCountAfterB;
+        staleFailure.completeError(Exception('Stale timeout'));
+        await thirdFuture;
+
+        expect(notifyCountAfterB, notifyCountBeforeStaleError);
+        expect(controller.state.isSuccess, isTrue);
+        expect(controller.phrases.single.label, 'Fresh Account');
+      },
+    );
+
+    test(
+      'in-flight mutation superseded by clearData reload cannot mutate state',
+      () async {
+        final quickPhrases = _ControlledQuickPhraseService();
+        final prefs = MockPreferencesService();
+        final speech = MockAacSpeechService();
+        final controller = QuickPhrasesController(
+          quickPhraseService: quickPhrases,
+          preferencesService: prefs,
+          speechService: speech,
+        );
+        addTearDown(() {
+          controller.dispose();
+          speech.dispose();
+          prefs.dispose();
+          quickPhrases.dispose();
+        });
+
+        await controller.load();
+
+        final slowAdd = Completer<QuickPhraseItem>();
+        quickPhrases.nextAddFuture = slowAdd.future;
+        final addFuture = controller.addPhrase(
+          const QuickPhraseDraft(
+            label: 'Stale Mutation',
+            phraseText: 'From prior session',
+            category: 'general',
+          ),
+        );
+
+        // Auth switch clears data and finishes loading an empty guest board.
+        quickPhrases.setPhrases(const <QuickPhraseItem>[]);
+        await controller.load(clearData: true);
+        expect(controller.state.isSuccess, isTrue);
+        expect(controller.phrases, isEmpty);
+
+        // Prior session's mutation fails late — must not show error or data.
+        slowAdd.completeError(Exception('Prior session network error'));
+        final ok = await addFuture;
+        expect(ok, isFalse);
+        expect(controller.state.isSuccess, isTrue);
+        expect(controller.phrases, isEmpty);
+      },
+    );
   });
+}
+
+class _ControlledQuickPhraseService implements QuickPhraseService {
+  final ValueNotifier<List<QuickPhraseItem>> _notifier =
+      ValueNotifier<List<QuickPhraseItem>>(const <QuickPhraseItem>[]);
+
+  Future<void>? nextLoadFuture;
+  Future<QuickPhraseItem>? nextAddFuture;
+
+  void setPhrases(List<QuickPhraseItem> items) {
+    _notifier.value = List<QuickPhraseItem>.unmodifiable(items);
+  }
+
+  @override
+  ValueListenable<List<QuickPhraseItem>> get phrases => _notifier;
+
+  @override
+  Future<void> load({String? category}) async {
+    final future = nextLoadFuture;
+    nextLoadFuture = null;
+    if (future != null) {
+      await future;
+    }
+  }
+
+  @override
+  Future<QuickPhraseItem> add(QuickPhraseDraft draft) async {
+    final future = nextAddFuture;
+    nextAddFuture = null;
+    if (future != null) {
+      return future;
+    }
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<QuickPhraseItem> update(int id, QuickPhraseDraft draft) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> remove(int id) => throw UnimplementedError();
+
+  @override
+  void dispose() => _notifier.dispose();
 }

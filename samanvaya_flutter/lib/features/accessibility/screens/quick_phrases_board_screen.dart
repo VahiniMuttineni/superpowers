@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // Serverpod's Flutter packages still build on package:flutter/material.dart.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -19,10 +21,28 @@ import '../widgets/quick_phrase_tile.dart';
 /// [SpeechCoordinator]) so explicit speech always works independently of
 /// `audioAlertsEnabled`.
 class QuickPhrasesBoardScreen extends StatefulWidget {
-  const QuickPhrasesBoardScreen({super.key, this.controller});
+  const QuickPhrasesBoardScreen({
+    super.key,
+    this.controller,
+    this.authStateListenable,
+    this.isAuthenticatedProvider,
+    this.onSignInRequested,
+  });
 
   /// Optional externally owned controller (primarily for tests).
   final QuickPhrasesController? controller;
+
+  /// Optional listenable emitting authentication state transitions so the
+  /// storage/sync status banner updates immediately on sign-in and sign-out.
+  final Listenable? authStateListenable;
+
+  /// Optional synchronous authentication-state reader paired with
+  /// [authStateListenable]. Returns `false` (guest mode) when omitted.
+  final bool Function()? isAuthenticatedProvider;
+
+  /// Optional callback invoked when a guest taps **Sign in** from the storage
+  /// status banner.
+  final VoidCallback? onSignInRequested;
 
   @override
   State<QuickPhrasesBoardScreen> createState() =>
@@ -32,10 +52,92 @@ class QuickPhrasesBoardScreen extends StatefulWidget {
 class _QuickPhrasesBoardScreenState extends State<QuickPhrasesBoardScreen> {
   AacSpeechService? _ownedSpeechService;
   QuickPhrasesController? _ownedController;
+  Listenable? _authListenable;
   bool _initialized = false;
+  bool _isAuthenticated = false;
+  bool _wasBusy = false;
+  bool _hasConfirmedSync = false;
 
   QuickPhrasesController get _controller =>
       widget.controller ?? _ownedController!;
+
+  bool _readIsAuthenticated() {
+    return widget.isAuthenticatedProvider?.call() ?? false;
+  }
+
+  void _bindAuthListener() {
+    _authListenable?.removeListener(_onAuthChanged);
+    _authListenable = widget.authStateListenable;
+    _authListenable?.addListener(_onAuthChanged);
+    _isAuthenticated = _readIsAuthenticated();
+  }
+
+  void _onAuthChanged() {
+    if (!mounted) {
+      return;
+    }
+    final nextAuthed = _readIsAuthenticated();
+    if (nextAuthed == _isAuthenticated) {
+      return;
+    }
+    setState(() {
+      _isAuthenticated = nextAuthed;
+      _hasConfirmedSync = false;
+      _wasBusy = false;
+    });
+    if (_initialized) {
+      unawaited(
+        _controller.load(
+          category: _controller.selectedCategory,
+          clearData: true,
+        ),
+      );
+    }
+  }
+
+  void _onControllerChanged() {
+    if (!mounted) {
+      return;
+    }
+    final state = _controller.state;
+    final isBusy = state.isLoading || state.isSubmitting;
+    if (state.isError) {
+      _hasConfirmedSync = false;
+    } else if (_wasBusy && !isBusy && !state.isError) {
+      final items = state.data ?? const <QuickPhraseItem>[];
+      _hasConfirmedSync =
+          _isAuthenticated && items.every((item) => item.isSynced);
+    }
+    _wasBusy = isBusy;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _bindAuthListener();
+  }
+
+  @override
+  void didUpdateWidget(covariant QuickPhrasesBoardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.authStateListenable != widget.authStateListenable ||
+        oldWidget.isAuthenticatedProvider != widget.isAuthenticatedProvider) {
+      final prevAuthed = _isAuthenticated;
+      _bindAuthListener();
+      if (prevAuthed != _isAuthenticated) {
+        _hasConfirmedSync = false;
+        _wasBusy = false;
+        if (_initialized) {
+          unawaited(
+            _controller.load(
+              category: _controller.selectedCategory,
+              clearData: true,
+            ),
+          );
+        }
+      }
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -56,11 +158,17 @@ class _QuickPhrasesBoardScreenState extends State<QuickPhrasesBoardScreen> {
         speechService: _ownedSpeechService!,
       );
     }
-    _controller.load();
+    _controller.addListener(_onControllerChanged);
+    _wasBusy = true;
+    unawaited(_controller.load());
   }
 
   @override
   void dispose() {
+    _authListenable?.removeListener(_onAuthChanged);
+    if (_initialized) {
+      _controller.removeListener(_onControllerChanged);
+    }
     _ownedController?.dispose();
     _ownedSpeechService?.dispose();
     super.dispose();
@@ -232,6 +340,13 @@ class _QuickPhrasesBoardScreenState extends State<QuickPhrasesBoardScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
+                          _buildStorageStatusCard(
+                            state: state,
+                            a11y: a11y,
+                            colors: colors,
+                            textTheme: textTheme,
+                          ),
+                          const SizedBox(height: 8),
                           _buildSpeechBanner(a11y, colors, textTheme),
                           SizedBox(height: a11y.itemSpacing),
                           _buildCategoryFilter(a11y),
@@ -251,6 +366,176 @@ class _QuickPhrasesBoardScreenState extends State<QuickPhrasesBoardScreen> {
               },
             );
           },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStorageStatusCard({
+    required AccessibilityFeatureState<List<QuickPhraseItem>> state,
+    required AccessibilityThemeExtension a11y,
+    required ColorScheme colors,
+    required TextTheme textTheme,
+  }) {
+    final items = state.data ?? const <QuickPhraseItem>[];
+    final unsyncedCount = items.where((item) => !item.isSynced).length;
+
+    if (!_isAuthenticated) {
+      return Semantics(
+        key: const Key('aac_storage_status_card'),
+        liveRegion: true,
+        container: true,
+        label:
+            'Guest mode — saved on this device only. Phrases work offline and are not synced to an account.',
+        child: Card(
+          color: a11y.secondarySurface,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: WrapAlignment.spaceBetween,
+              children: <Widget>[
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: <Widget>[
+                    SamanvayaStatusPill(
+                      label: 'Device only',
+                      icon: Icons.phone_android_outlined,
+                      backgroundColor: a11y.highContrast
+                          ? colors.surface
+                          : a11y.accentSoft,
+                      foregroundColor: colors.onSurface,
+                      borderColor: a11y.highContrast
+                          ? colors.onSurface
+                          : a11y.accent.withValues(alpha: 0.45),
+                    ),
+                    Text(
+                      'Guest mode — saved on this device only',
+                      style: textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+                if (widget.onSignInRequested != null)
+                  TextButton.icon(
+                    key: const Key('aac_sign_in_button'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    onPressed: widget.onSignInRequested,
+                    icon: const Icon(Icons.login, size: 16),
+                    label: const Text('Sign in'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final (
+      String pillLabel,
+      IconData pillIcon,
+      Color pillBg,
+      Color pillFg,
+      Color pillBorder,
+      String detail,
+    ) = state.isError
+        ? (
+            'Sync failed',
+            Icons.sync_problem_outlined,
+            colors.errorContainer,
+            colors.onErrorContainer,
+            a11y.highContrast ? colors.onSurface : colors.error,
+            state.errorMessage ??
+                'Could not confirm synchronization with your account. Retry to sync.',
+          )
+        : (state.isLoading || state.isSubmitting)
+        ? (
+            'Syncing…',
+            Icons.sync,
+            a11y.highContrast ? colors.surface : a11y.secondarySurface,
+            colors.onSurface,
+            a11y.highContrast ? colors.onSurface : a11y.subtleBorder,
+            'Synchronizing quick phrases with your Samanvaya account.',
+          )
+        : unsyncedCount > 0
+        ? (
+            'Pending sync',
+            Icons.cloud_upload_outlined,
+            a11y.highContrast ? colors.surface : a11y.accentSoft,
+            colors.onSurface,
+            a11y.highContrast
+                ? colors.onSurface
+                : a11y.accent.withValues(alpha: 0.45),
+            '$unsyncedCount phrase(s) waiting to sync with your account.',
+          )
+        : _hasConfirmedSync
+        ? (
+            'Synced',
+            Icons.cloud_done_outlined,
+            a11y.highContrast ? colors.primaryContainer : a11y.successSoft,
+            a11y.highContrast ? colors.onPrimaryContainer : a11y.success,
+            a11y.highContrast
+                ? colors.onSurface
+                : a11y.success.withValues(alpha: 0.35),
+            'Confirmed up to date with your Samanvaya account.',
+          )
+        : (
+            'Not yet synced',
+            Icons.cloud_queue_outlined,
+            a11y.highContrast ? colors.surface : a11y.secondarySurface,
+            colors.onSurface,
+            a11y.highContrast ? colors.onSurface : a11y.subtleBorder,
+            'Waiting to confirm synchronization with your account.',
+          );
+
+    return Semantics(
+      key: const Key('aac_storage_status_card'),
+      liveRegion: true,
+      container: true,
+      label: 'Signed in — account storage. $pillLabel. $detail',
+      child: Card(
+        color: colors.surfaceContainerLow,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              SamanvayaStatusPill(
+                label: pillLabel,
+                icon: pillIcon,
+                backgroundColor: pillBg,
+                foregroundColor: pillFg,
+                borderColor: pillBorder,
+              ),
+              Text(
+                'Signed in — account storage',
+                style: textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.onSurface,
+                ),
+              ),
+              if (state.isError || unsyncedCount > 0)
+                Text(
+                  detail,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: state.isError
+                        ? colors.error
+                        : colors.onSurfaceVariant,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

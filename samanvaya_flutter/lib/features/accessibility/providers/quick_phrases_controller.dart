@@ -40,6 +40,7 @@ class QuickPhrasesController extends ChangeNotifier {
   int? _speakingPhraseId;
   String? _lastSpokenLabel;
   String? _speechNotice;
+  int _loadGeneration = 0;
   bool _disposed = false;
 
   AccessibilityFeatureState<List<QuickPhraseItem>> get state => _state;
@@ -74,18 +75,28 @@ class QuickPhrasesController extends ChangeNotifier {
   }
 
   /// Loads quick phrases from the shared [QuickPhraseService].
-  Future<void> load({String? category}) async {
+  ///
+  /// Set [clearData] to `true` on authentication transitions so previous
+  /// account or guest phrases are removed immediately and cannot remain visible
+  /// during loading or if the reload fails.
+  Future<void> load({String? category, bool clearData = false}) async {
+    final generation = ++_loadGeneration;
     final normalized = _normalizeCategory(category);
     _selectedCategory = normalized;
+    if (clearData) {
+      _speakingPhraseId = null;
+      _lastSpokenLabel = null;
+      _speechNotice = null;
+    }
     _emit(
       AccessibilityFeatureState<List<QuickPhraseItem>>.loading(
-        data: _state.data,
+        data: clearData ? null : _state.data,
       ),
     );
 
     try {
       await _quickPhraseService.load(category: normalized);
-      if (_disposed) {
+      if (_disposed || generation != _loadGeneration) {
         return;
       }
       _emit(
@@ -96,13 +107,13 @@ class QuickPhrasesController extends ChangeNotifier {
         ),
       );
     } catch (_) {
-      if (_disposed) {
+      if (_disposed || generation != _loadGeneration) {
         return;
       }
       _emit(
         AccessibilityFeatureState<List<QuickPhraseItem>>.error(
           'Could not load quick phrases. Please retry.',
-          data: _state.data,
+          data: clearData ? null : _state.data,
         ),
       );
     }
@@ -214,6 +225,7 @@ class QuickPhrasesController extends ChangeNotifier {
     if (_disposed) {
       return false;
     }
+    final generation = _loadGeneration;
     _emit(
       _state.copyWith(
         isSubmitting: true,
@@ -224,7 +236,7 @@ class QuickPhrasesController extends ChangeNotifier {
 
     try {
       await action();
-      if (_disposed) {
+      if (_disposed || generation != _loadGeneration) {
         return false;
       }
       _emit(
@@ -236,17 +248,29 @@ class QuickPhrasesController extends ChangeNotifier {
       );
       return true;
     } on QuickPhraseValidationException catch (e) {
+      if (_disposed || generation != _loadGeneration) {
+        return false;
+      }
       _emitError(e.message);
       return false;
     } on QuickPhraseNotFoundException catch (e) {
+      if (_disposed || generation != _loadGeneration) {
+        return false;
+      }
       _emitError('Phrase #${e.id} was not found.');
       return false;
     } on QuickPhraseLimitException catch (e) {
+      if (_disposed || generation != _loadGeneration) {
+        return false;
+      }
       _emitError(
         'Limit reached: you can save up to ${e.maxCount} quick phrases.',
       );
       return false;
     } catch (_) {
+      if (_disposed || generation != _loadGeneration) {
+        return false;
+      }
       _emitError('Could not save your quick phrase changes. Please retry.');
       return false;
     }

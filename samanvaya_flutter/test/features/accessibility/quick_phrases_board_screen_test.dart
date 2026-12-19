@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 // Serverpod's Flutter packages still build on package:flutter/material.dart.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:samanvaya/core/services/app_shell_contract.dart';
 import 'package:samanvaya/core/services/mock_preferences_service.dart';
 import 'package:samanvaya/core/services/mock_quick_phrase_service.dart';
 import 'package:samanvaya/core/services/preferences_service.dart';
+import 'package:samanvaya/core/services/quick_phrase_service.dart';
 import 'package:samanvaya/features/accessibility/providers/quick_phrases_controller.dart';
 import 'package:samanvaya/features/accessibility/screens/quick_phrases_board_screen.dart';
 import 'package:samanvaya/features/accessibility/services/aac_speech_service.dart';
@@ -130,7 +132,9 @@ void main() {
       expect(find.text('Need Help'), findsNothing);
 
       // Edit
-      await tester.tap(find.byTooltip('Edit phrase'));
+      final editButton = find.byTooltip('Edit phrase');
+      await tester.ensureVisible(editButton);
+      await tester.tap(editButton);
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('phrase_label_field')),
@@ -141,7 +145,9 @@ void main() {
       expect(find.text('Nearest exit'), findsOneWidget);
 
       // Delete
-      await tester.tap(find.byTooltip('Delete phrase'));
+      final deleteButton = find.byTooltip('Delete phrase');
+      await tester.ensureVisible(deleteButton);
+      await tester.tap(deleteButton);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('confirm_delete_phrase_button')));
       await tester.pumpAndSettle();
@@ -225,5 +231,262 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'displays guest mode status without claiming Synced and invokes sign-in callback',
+      (tester) async {
+        final prefs = MockPreferencesService();
+        final quickPhrases = MockQuickPhraseService();
+        final speech = MockAacSpeechService();
+        final controller = QuickPhrasesController(
+          quickPhraseService: quickPhrases,
+          preferencesService: prefs,
+          speechService: speech,
+        );
+        final deps = AppDependencies.mock();
+        var signInCalls = 0;
+        addTearDown(() {
+          controller.dispose();
+          speech.dispose();
+          prefs.dispose();
+          quickPhrases.dispose();
+          deps.dispose();
+        });
+
+        await tester.pumpWidget(
+          wrap(
+            deps,
+            QuickPhrasesBoardScreen(
+              controller: controller,
+              onSignInRequested: () => signInCalls++,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Guest mode — saved on this device only'),
+          findsOneWidget,
+        );
+        expect(find.text('Synced'), findsNothing);
+        expect(find.text('Signed in — account storage'), findsNothing);
+
+        final signInButton = find.byKey(const Key('aac_sign_in_button'));
+        expect(signInButton, findsOneWidget);
+        await tester.tap(signInButton);
+        await tester.pump();
+        expect(signInCalls, 1);
+      },
+    );
+
+    testWidgets(
+      'updates status immediately across guest -> signed in -> signed out transitions',
+      (tester) async {
+        final isAuthed = ValueNotifier<bool>(false);
+        final prefs = MockPreferencesService();
+        final quickPhrases = _FakeSyncQuickPhraseService(
+          items: const <QuickPhraseItem>[
+            QuickPhraseItem(
+              id: 1,
+              label: 'Synced Hello',
+              phraseText: 'Hello there',
+              category: 'greetings',
+              locale: 'en',
+              sortOrder: 0,
+              isFavorite: false,
+              isSynced: true,
+            ),
+          ],
+        );
+        final speech = MockAacSpeechService();
+        final controller = QuickPhrasesController(
+          quickPhraseService: quickPhrases,
+          preferencesService: prefs,
+          speechService: speech,
+        );
+        final deps = AppDependencies.mock();
+        addTearDown(() {
+          isAuthed.dispose();
+          controller.dispose();
+          speech.dispose();
+          prefs.dispose();
+          quickPhrases.dispose();
+          deps.dispose();
+        });
+
+        await tester.pumpWidget(
+          wrap(
+            deps,
+            QuickPhrasesBoardScreen(
+              controller: controller,
+              authStateListenable: isAuthed,
+              isAuthenticatedProvider: () => isAuthed.value,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Starts in guest mode.
+        expect(
+          find.text('Guest mode — saved on this device only'),
+          findsOneWidget,
+        );
+        expect(find.text('Synced'), findsNothing);
+
+        // Sign in -> reloads and confirms Synced.
+        isAuthed.value = true;
+        await tester.pumpAndSettle();
+        expect(find.text('Signed in — account storage'), findsOneWidget);
+        expect(find.text('Synced'), findsOneWidget);
+        expect(
+          find.text('Guest mode — saved on this device only'),
+          findsNothing,
+        );
+
+        // Sign out -> immediately returns to guest mode and clears Synced.
+        isAuthed.value = false;
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Guest mode — saved on this device only'),
+          findsOneWidget,
+        );
+        expect(find.text('Synced'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'displays Pending sync when authenticated phrases have unsynced items',
+      (tester) async {
+        final isAuthed = ValueNotifier<bool>(true);
+        final prefs = MockPreferencesService();
+        final quickPhrases = _FakeSyncQuickPhraseService(
+          items: const <QuickPhraseItem>[
+            QuickPhraseItem(
+              id: 10,
+              label: 'Offline Draft',
+              phraseText: 'Waiting to upload',
+              category: 'needs',
+              locale: 'en',
+              sortOrder: 0,
+              isFavorite: false,
+              isSynced: false,
+            ),
+          ],
+        );
+        final speech = MockAacSpeechService();
+        final controller = QuickPhrasesController(
+          quickPhraseService: quickPhrases,
+          preferencesService: prefs,
+          speechService: speech,
+        );
+        final deps = AppDependencies.mock();
+        addTearDown(() {
+          isAuthed.dispose();
+          controller.dispose();
+          speech.dispose();
+          prefs.dispose();
+          quickPhrases.dispose();
+          deps.dispose();
+        });
+
+        await tester.pumpWidget(
+          wrap(
+            deps,
+            QuickPhrasesBoardScreen(
+              controller: controller,
+              authStateListenable: isAuthed,
+              isAuthenticatedProvider: () => isAuthed.value,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Signed in — account storage'), findsOneWidget);
+        expect(find.text('Pending sync'), findsOneWidget);
+        expect(find.text('Synced'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'displays Sync failed when authenticated load fails',
+      (tester) async {
+        final isAuthed = ValueNotifier<bool>(true);
+        final prefs = MockPreferencesService();
+        final quickPhrases = _FakeSyncQuickPhraseService(shouldFailLoad: true);
+        final speech = MockAacSpeechService();
+        final controller = QuickPhrasesController(
+          quickPhraseService: quickPhrases,
+          preferencesService: prefs,
+          speechService: speech,
+        );
+        final deps = AppDependencies.mock();
+        addTearDown(() {
+          isAuthed.dispose();
+          controller.dispose();
+          speech.dispose();
+          prefs.dispose();
+          quickPhrases.dispose();
+          deps.dispose();
+        });
+
+        await tester.pumpWidget(
+          wrap(
+            deps,
+            QuickPhrasesBoardScreen(
+              controller: controller,
+              authStateListenable: isAuthed,
+              isAuthenticatedProvider: () => isAuthed.value,
+            ),
+            highContrast: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Signed in — account storage'), findsOneWidget);
+        expect(find.text('Sync failed'), findsOneWidget);
+        expect(find.text('Synced'), findsNothing);
+      },
+    );
   });
+}
+
+class _FakeSyncQuickPhraseService implements QuickPhraseService {
+  _FakeSyncQuickPhraseService({
+    List<QuickPhraseItem> items = const <QuickPhraseItem>[],
+    this.shouldFailLoad = false,
+  }) : _notifier = ValueNotifier<List<QuickPhraseItem>>(items);
+
+  final ValueNotifier<List<QuickPhraseItem>> _notifier;
+  final bool shouldFailLoad;
+
+  @override
+  ValueListenable<List<QuickPhraseItem>> get phrases => _notifier;
+
+  @override
+  Future<void> load({String? category}) async {
+    if (shouldFailLoad) {
+      throw Exception('Simulated network failure');
+    }
+    _notifier.value = List<QuickPhraseItem>.unmodifiable(_notifier.value);
+  }
+
+  @override
+  Future<QuickPhraseItem> add(QuickPhraseDraft draft) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<QuickPhraseItem> update(int id, QuickPhraseDraft draft) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<void> remove(int id) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  void dispose() {
+    _notifier.dispose();
+  }
 }

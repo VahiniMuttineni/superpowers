@@ -5,10 +5,12 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart';
 
+import 'app/routes/app_routes.dart';
 import 'app/theme/accessibility_theme_extension.dart';
 import 'client.dart';
 import 'core/config/app_config.dart';
 import 'core/config/app_dependencies.dart';
+import 'features/accessibility/screens/quick_phrases_board_screen.dart';
 import 'features/blind_assistance/providers/blind_assistance_controller.dart';
 import 'features/blind_assistance/screens/blind_assistance_screen.dart';
 import 'features/sign_communication/screens/sign_communication_screen.dart';
@@ -159,6 +161,18 @@ class _SamanvayaAppState extends State<SamanvayaApp> {
     );
   }
 
+  Widget _buildQuickPhrases(BuildContext context) {
+    if (widget.dependencies.isMockMode) {
+      return const QuickPhrasesBoardScreen();
+    }
+    return QuickPhrasesBoardScreen(
+      authStateListenable: client.auth.authInfoListenable,
+      isAuthenticatedProvider: () => client.auth.isAuthenticated,
+      onSignInRequested: () =>
+          Navigator.of(context).pushNamed(AppRoutes.signIn),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return SamanvayaHomeShell(
@@ -167,6 +181,7 @@ class _SamanvayaAppState extends State<SamanvayaApp> {
       blindAssistanceBuilder: _buildBlindAssistance,
       signCommunicationBuilder: _buildSignCommunication,
       signInBuilder: _buildSignIn,
+      quickPhrasesBuilder: _buildQuickPhrases,
     );
   }
 }
