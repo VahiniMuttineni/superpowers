@@ -64,6 +64,10 @@ class KeyframedSignAvatarService implements SignAvatarService {
 
   bool get isRendererReady => _rendererAdapter.isReady;
 
+  /// Notifies host widgets when the renderer registers its platform view.
+  ValueListenable<int> get rendererViewRevision =>
+      _rendererAdapter.viewRevision;
+
   /// Checks whether the bundled default-pose animation asset exists and parses
   /// cleanly in the active [AssetBundle].
   Future<bool> hasAvailableClipPack() async {

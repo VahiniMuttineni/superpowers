@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -59,6 +61,130 @@ List<String> _extractSkinJointNamesFromGlb(Uint8List raw) {
         (idx) => (nodes[idx as int] as Map<String, dynamic>)['name'] as String,
       )
       .toList();
+}
+
+class _DeferredIframeTransport implements AvatarStageTransport {
+  _DeferredIframeTransport({
+    this.supported = true,
+    this.failMount = false,
+  });
+
+  final bool supported;
+  final bool failMount;
+
+  final StreamController<AvatarStageEvent> _events =
+      StreamController<AvatarStageEvent>.broadcast();
+  final ValueNotifier<int> _viewRevision = ValueNotifier<int>(0);
+  final Completer<void> iframeLoaded = Completer<void>();
+  final List<String> timeline = [];
+  final List<AvatarStageCommand> sentCommands = [];
+
+  bool registered = false;
+  bool contentWindowReady = false;
+  bool disposed = false;
+
+  @override
+  bool get isSupported => supported;
+
+  @override
+  ValueListenable<int> get viewRevision => _viewRevision;
+
+  @override
+  Stream<AvatarStageEvent> get events => _events.stream;
+
+  @override
+  Widget? buildView({Key? key}) {
+    if (disposed || !registered) {
+      return null;
+    }
+    return SizedBox(
+      key: key ?? const ValueKey<String>('deferred-iframe-view'),
+      width: 100,
+      height: 100,
+    );
+  }
+
+  @override
+  Future<void> mountStage({
+    required String htmlContent,
+    String? threeJsSource,
+    String? gltfLoaderSource,
+  }) async {
+    if (disposed) {
+      return;
+    }
+    timeline.add('registerView');
+    registered = true;
+    _viewRevision.value++;
+    if (failMount) {
+      _events.add(
+        const AvatarStageEvent(
+          type: AvatarStageEventType.error,
+          payload: {
+            'code': 'webview_mount_failed',
+            'message': 'Simulated iframe mount failure.',
+          },
+        ),
+      );
+      return;
+    }
+    await iframeLoaded.future;
+    if (disposed) {
+      return;
+    }
+    contentWindowReady = true;
+    timeline.add('iframeLoaded');
+  }
+
+  @override
+  Future<void> sendCommand(AvatarStageCommand command) async {
+    if (disposed) {
+      return;
+    }
+    if (!contentWindowReady) {
+      throw StateError(
+        'Command "${command.type.name}" sent before iframe onLoad / contentWindow ready!',
+      );
+    }
+    timeline.add('cmd:${command.type.name}');
+    sentCommands.add(command);
+    if (command.type == AvatarStageCommandType.init) {
+      scheduleMicrotask(() {
+        if (!disposed && !_events.isClosed) {
+          _events.add(
+            const AvatarStageEvent(
+              type: AvatarStageEventType.initialized,
+              payload: {'mappedBones': 37, 'missingBones': 0},
+            ),
+          );
+        }
+      });
+    }
+  }
+
+  @override
+  Future<void> dispose() async {
+    if (disposed) {
+      return;
+    }
+    disposed = true;
+    if (!iframeLoaded.isCompleted) {
+      iframeLoaded.complete();
+    }
+    if (!_events.isClosed) {
+      unawaited(_events.close());
+    }
+  }
+}
+
+class _CountingAssetBundle extends CachingAssetBundle {
+  int loadCalls = 0;
+
+  @override
+  Future<ByteData> load(String key) async {
+    loadCalls++;
+    throw FlutterError('Should not load $key on unsupported platform');
+  }
 }
 
 void main() {
@@ -333,6 +459,181 @@ void main() {
 
         await tester.pumpWidget(const SizedBox.shrink());
         await service.dispose();
+      },
+    );
+  });
+
+  group('Flutter Web HtmlElementView registration & mounting regression', () {
+    testWidgets(
+      'rebuilds SignAvatarViewContract on viewRevision and waits for iframe onLoad before sending commands',
+      (tester) async {
+        final transport = _DeferredIframeTransport();
+        final adapter = WebViewAvatarRendererAdapter(
+          transport: transport,
+          assetBundle: _LargeGlbTestAssetBundle(),
+          allowTemporaryFixtureFallback: false,
+        );
+        final service = KeyframedSignAvatarService(
+          rendererAdapter: adapter,
+          preloadedDefaultPose: HumanoidAvatarAssets.neutralPoseClip(),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SignAvatarViewContract(
+                  avatarService: service,
+                  sourceText: 'Hello',
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Before preloadAssets registers the view, placeholder is shown.
+        expect(
+          find.byKey(const ValueKey<String>('deferred-iframe-view')),
+          findsNothing,
+        );
+
+        final preloadFuture = service.preloadAssets();
+        await tester.pump();
+
+        // viewRevision must trigger rebuild immediately while mountStage awaits onLoad.
+        expect(transport.registered, isTrue);
+        expect(
+          find.byKey(const ValueKey<String>('deferred-iframe-view')),
+          findsOneWidget,
+        );
+        // Zero commands may be sent before iframeLoaded completes.
+        expect(transport.sentCommands, isEmpty);
+
+        // Complete simulated iframe onLoad -> chunked upload + init proceed in order.
+        transport.iframeLoaded.complete();
+        await preloadFuture;
+        await tester.pumpAndSettle();
+
+        expect(adapter.isReady, isTrue);
+        expect(transport.timeline.first, 'registerView');
+        expect(transport.timeline[1], 'iframeLoaded');
+        expect(transport.timeline[2], 'cmd:avatarChunkStart');
+        expect(
+          transport.sentCommands.last.type,
+          AvatarStageCommandType.init,
+        );
+        expect(
+          transport.sentCommands.last.payload['useUploadedAvatar'],
+          isTrue,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('deferred-iframe-view')),
+          findsOneWidget,
+        );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await service.dispose();
+        expect(transport.disposed, isTrue);
+      },
+    );
+
+    testWidgets(
+      'surfaces fallback cleanly when iframe mount fails',
+      (tester) async {
+        final transport = _DeferredIframeTransport(failMount: true);
+        final adapter = WebViewAvatarRendererAdapter(
+          transport: transport,
+          assetBundle: _LargeGlbTestAssetBundle(),
+          allowTemporaryFixtureFallback: false,
+        );
+        final service = KeyframedSignAvatarService(
+          rendererAdapter: adapter,
+          preloadedDefaultPose: HumanoidAvatarAssets.neutralPoseClip(),
+        );
+
+        await expectLater(
+          service.preloadAssets(),
+          throwsA(isA<SignCommunicationServiceException>()),
+        );
+        expect(
+          service.playbackState.value.status,
+          SignAvatarPlaybackStatus.error,
+        );
+        expect(service.playbackState.value.isUnavailable, isTrue);
+        expect(transport.sentCommands, isEmpty);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SignAvatarViewContract(
+                  avatarService: service,
+                  sourceText: 'Help',
+                  onRetry: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('ISL · Fallback'), findsOneWidget);
+        expect(find.textContaining('iframe mount failure'), findsOneWidget);
+        expect(find.text('Source text: Help'), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await service.dispose();
+      },
+    );
+
+    test('disposing mid-mount exits cleanly without throwing', () async {
+      final transport = _DeferredIframeTransport();
+      final adapter = WebViewAvatarRendererAdapter(
+        transport: transport,
+        assetBundle: _LargeGlbTestAssetBundle(),
+        allowTemporaryFixtureFallback: false,
+      );
+
+      final initFuture = adapter.initialize(
+        avatarAssetPath: HumanoidAvatarAssets.realisticAvatarPath,
+        defaultPose: HumanoidAvatarAssets.neutralPoseClip(),
+      );
+      final initExpectation = expectLater(
+        initFuture,
+        throwsA(isA<SignCommunicationServiceException>()),
+      );
+      await Future<void>.delayed(Duration.zero);
+      await adapter.dispose();
+      await initExpectation;
+      expect(transport.disposed, isTrue);
+      expect(transport.sentCommands, isEmpty);
+    });
+
+    test(
+      'unsupported transport skips loading avatar assets entirely',
+      () async {
+        final transport = _DeferredIframeTransport(supported: false);
+        final bundle = _CountingAssetBundle();
+        final adapter = WebViewAvatarRendererAdapter(
+          transport: transport,
+          assetBundle: bundle,
+          allowTemporaryFixtureFallback: false,
+        );
+
+        await expectLater(
+          adapter.initialize(
+            avatarAssetPath: HumanoidAvatarAssets.realisticAvatarPath,
+            defaultPose: HumanoidAvatarAssets.neutralPoseClip(),
+          ),
+          throwsA(
+            isA<SignCommunicationServiceException>().having(
+              (e) => e.isUnavailable,
+              'isUnavailable',
+              isTrue,
+            ),
+          ),
+        );
+        expect(bundle.loadCalls, 0);
+        await adapter.dispose();
       },
     );
   });

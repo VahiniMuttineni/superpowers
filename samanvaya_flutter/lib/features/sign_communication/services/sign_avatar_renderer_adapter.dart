@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -10,6 +11,10 @@ import '../models/isl_animation_clip.dart';
 /// coupling tests to a live WebView or WebGL context.
 abstract interface class SignAvatarRendererAdapter {
   bool get isReady;
+
+  /// Increments when the underlying platform renderer view is registered or
+  /// replaced so host widgets rebuild and attach it immediately.
+  ValueListenable<int> get viewRevision;
 
   /// Optional platform widget hosting the live 3D WebView/WebGL canvas.
   /// Returns `null` in headless tests or when no native WebView is mounted.

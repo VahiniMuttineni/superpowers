@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -60,8 +61,13 @@ class MockAvatarRendererAdapter implements SignAvatarRendererAdapter {
   int _activeRunId = 0;
   Completer<void>? _pauseCompleter;
 
+  final ValueNotifier<int> _viewRevision = ValueNotifier<int>(0);
+
   @override
   bool get isReady => _isReady && !_isDisposed;
+
+  @override
+  ValueListenable<int> get viewRevision => _viewRevision;
 
   @override
   Widget? buildView({Key? key}) => null;

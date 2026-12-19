@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -27,6 +28,7 @@ class MockAvatarStageTransport implements AvatarStageTransport {
 
   final StreamController<AvatarStageEvent> _events =
       StreamController<AvatarStageEvent>.broadcast();
+  final ValueNotifier<int> _viewRevision = ValueNotifier<int>(0);
 
   final List<AvatarStageCommand> sentCommands = [];
   bool mounted = false;
@@ -37,6 +39,9 @@ class MockAvatarStageTransport implements AvatarStageTransport {
 
   @override
   bool get isSupported => true;
+
+  @override
+  ValueListenable<int> get viewRevision => _viewRevision;
 
   @override
   Stream<AvatarStageEvent> get events => _events.stream;
@@ -69,6 +74,7 @@ class MockAvatarStageTransport implements AvatarStageTransport {
     mountedHtml = htmlContent;
     mountedThreeJsSource = threeJsSource;
     mountedGltfLoaderSource = gltfLoaderSource;
+    _viewRevision.value++;
   }
 
   @override

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -9,11 +10,15 @@ import 'avatar_stage_transport.dart';
 AvatarStageTransport createTransport() => _StubAvatarStageTransport();
 
 class _StubAvatarStageTransport implements AvatarStageTransport {
+  static final ValueNotifier<int> _noView = ValueNotifier<int>(0);
   final StreamController<AvatarStageEvent> _events =
       StreamController<AvatarStageEvent>.broadcast();
 
   @override
   bool get isSupported => false;
+
+  @override
+  ValueListenable<int> get viewRevision => _noView;
 
   @override
   Stream<AvatarStageEvent> get events => _events.stream;
