@@ -15,6 +15,7 @@ import 'package:samanvaya/core/services/app_shell_contract.dart';
 import 'package:samanvaya/core/services/flutter_tts_speech_coordinator.dart';
 import 'package:samanvaya/core/services/mock_speech_coordinator.dart';
 
+import 'blind_assistance_design_tokens.dart';
 import 'providers/blind_assistance_controller.dart';
 import 'screens/blind_assistance_screen.dart';
 
@@ -92,14 +93,8 @@ class _BlindAssistancePreviewAppState extends State<BlindAssistancePreviewApp> {
           return MaterialApp(
             title: 'Samanvaya — Blind & Visual Assistance Preview',
             debugShowCheckedModeBanner: false,
-            theme: ThemeData(
-              useMaterial3: true,
-              colorScheme: ColorScheme.fromSeed(
-                seedColor: const Color(0xFF005A8D),
-                brightness: prefs.highContrast
-                    ? Brightness.dark
-                    : Brightness.light,
-              ),
+            theme: SamanvayaDesignTokens.buildTheme(
+              highContrastDark: prefs.highContrast,
             ),
             builder: (context, child) {
               return MediaQuery(

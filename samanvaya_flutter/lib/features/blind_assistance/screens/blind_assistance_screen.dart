@@ -4,6 +4,7 @@ import 'package:samanvaya/core/services/app_shell_contract.dart';
 import 'package:samanvaya/core/services/preferences_service.dart';
 import 'package:samanvaya/core/services/speech_coordinator.dart';
 
+import '../blind_assistance_design_tokens.dart';
 import '../models/blind_assistance_models.dart';
 import '../providers/blind_assistance_controller.dart';
 import '../widgets/camera_preview_panel.dart';
@@ -14,10 +15,10 @@ import '../widgets/status_banner.dart';
 /// Entry screen for **Member 2 — Blind & Visual Assistance**
 /// (Route contract: `/blind-assistance`).
 ///
-/// When hosted inside Member 1's [AppDependenciesScope], automatically resolves
-/// the shared [SpeechCoordinator] and [PreferencesService] (never instantiating
-/// a duplicate `FlutterTts`). Also accepts an explicit [controller],
-/// [preferencesService], or [speechCoordinator] for DI/tests.
+/// Styled with the Samanvaya warm-ivory / dark-espresso editorial design system,
+/// responsive across mobile, tablet, and desktop (`>= 780px` two-column brief).
+/// Preserves all business logic, `SpeechCoordinator` integration,
+/// `PreferencesService` wiring, camera lifecycle handling, and accessibility.
 class BlindAssistanceScreen extends StatefulWidget {
   const BlindAssistanceScreen({
     super.key,
@@ -91,6 +92,8 @@ class _BlindAssistanceScreenState extends State<BlindAssistanceScreen>
 
   @override
   Widget build(BuildContext context) {
+    final t = SamanvayaDesignTokens.of(context);
+
     return ListenableBuilder(
       listenable: _controller,
       builder: (context, _) {
@@ -100,93 +103,148 @@ class _BlindAssistanceScreenState extends State<BlindAssistanceScreen>
         final canScan = state.loadState == FeatureLoadState.success;
 
         return Scaffold(
+          backgroundColor: t.background,
           appBar: AppBar(
-            title: const Text('Blind & Visual Assistance'),
+            backgroundColor: t.background,
+            foregroundColor: t.primaryText,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            surfaceTintColor: Colors.transparent,
+            titleSpacing: 20,
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(1),
+              child: Divider(height: 1, color: t.border),
+            ),
+            title: Text(
+              'Blind & Visual Assistance',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                color: t.primaryText,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
+              ),
+            ),
             actions: [
               if (widget.showPreviewStateMenu)
-                PopupMenuButton<FeatureLoadState>(
-                  tooltip: 'Preview UI state',
-                  icon: const Icon(Icons.tune_outlined),
-                  onSelected: _controller.previewLoadState,
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(
-                      value: FeatureLoadState.success,
-                      child: Text('Preview: Ready / Demo'),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: PopupMenuButton<FeatureLoadState>(
+                    tooltip: 'Preview UI state',
+                    color: t.card,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(color: t.border),
                     ),
-                    PopupMenuItem(
-                      value: FeatureLoadState.loading,
-                      child: Text('Preview: Loading'),
-                    ),
-                    PopupMenuItem(
-                      value: FeatureLoadState.error,
-                      child: Text('Preview: Error / Denied'),
-                    ),
-                    PopupMenuItem(
-                      value: FeatureLoadState.unavailable,
-                      child: Text('Preview: Unavailable'),
-                    ),
-                  ],
+                    icon: Icon(Icons.tune_outlined, color: t.primaryText),
+                    onSelected: _controller.previewLoadState,
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(
+                        value: FeatureLoadState.success,
+                        child: Text('Preview: Ready / Demo'),
+                      ),
+                      PopupMenuItem(
+                        value: FeatureLoadState.loading,
+                        child: Text('Preview: Loading'),
+                      ),
+                      PopupMenuItem(
+                        value: FeatureLoadState.error,
+                        child: Text('Preview: Error / Denied'),
+                      ),
+                      PopupMenuItem(
+                        value: FeatureLoadState.unavailable,
+                        child: Text('Preview: Unavailable'),
+                      ),
+                    ],
+                  ),
                 ),
             ],
           ),
           body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                StatusBanner(state: state, onRetry: _controller.retry),
-                const SizedBox(height: 14),
-                Semantics(
-                  label: 'Assistance mode selector',
-                  child: SegmentedButton<BlindAssistanceMode>(
-                    segments: const [
-                      ButtonSegment(
-                        value: BlindAssistanceMode.detectSurroundings,
-                        icon: Icon(Icons.radar_rounded),
-                        label: Text('Detect'),
-                      ),
-                      ButtonSegment(
-                        value: BlindAssistanceMode.readText,
-                        icon: Icon(Icons.document_scanner_outlined),
-                        label: Text('Read Text'),
-                      ),
-                    ],
-                    selected: {state.mode},
-                    onSelectionChanged: (selection) {
-                      if (selection.isNotEmpty) {
-                        _controller.setMode(selection.first);
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(height: 14),
-                CameraPreviewPanel(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isWide = constraints.maxWidth >= 820;
+
+                final headerSection = _EditorialHeader(
                   state: state,
-                  onRetry: _controller.retry,
-                  previewWidget: _controller.cameraPreviewWidget,
-                ),
-                const SizedBox(height: 14),
-                _AlertChannelStatusRow(state: state),
-                const SizedBox(height: 14),
-                if (isDetectMode)
-                  DetectionResultsCard(result: state.latestDetection)
-                else
-                  OcrResultCard(
-                    result: state.latestOcr,
-                    onReadAloud: _controller.readOcrResultAloud,
-                    onStopSpeech: _controller.stopSpeech,
+                  onModeChanged: _controller.setMode,
+                );
+
+                final viewportColumn = Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    CameraPreviewPanel(
+                      state: state,
+                      onRetry: _controller.retry,
+                      previewWidget: _controller.cameraPreviewWidget,
+                    ),
+                    const SizedBox(height: 16),
+                    _PrimaryControlsBar(
+                      isBusy: state.isBusy,
+                      isScanning: state.isScanning,
+                      isDetectMode: isDetectMode,
+                      enabled: canScan,
+                      onToggleScan: _controller.toggleContinuousScan,
+                      onScanOnce: _controller.scanOnce,
+                      onCaptureOcr: _controller.captureAndReadText,
+                      onRepeatAlert: _controller.repeatLastAlert,
+                    ),
+                  ],
+                );
+
+                final resultsColumn = Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _DarkBriefCard(state: state),
+                    const SizedBox(height: 16),
+                    if (isDetectMode)
+                      DetectionResultsCard(result: state.latestDetection)
+                    else
+                      OcrResultCard(
+                        result: state.latestOcr,
+                        onReadAloud: _controller.readOcrResultAloud,
+                        onStopSpeech: _controller.stopSpeech,
+                      ),
+                  ],
+                );
+
+                return SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isWide ? 28 : 16,
+                    vertical: 20,
                   ),
-                const SizedBox(height: 16),
-                _PrimaryControlsBar(
-                  isBusy: state.isBusy,
-                  isScanning: state.isScanning,
-                  isDetectMode: isDetectMode,
-                  enabled: canScan,
-                  onToggleScan: _controller.toggleContinuousScan,
-                  onScanOnce: _controller.scanOnce,
-                  onCaptureOcr: _controller.captureAndReadText,
-                  onRepeatAlert: _controller.repeatLastAlert,
-                ),
-              ],
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1180),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          headerSection,
+                          const SizedBox(height: 16),
+                          StatusBanner(
+                            state: state,
+                            onRetry: _controller.retry,
+                          ),
+                          const SizedBox(height: 20),
+                          if (isWide)
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(flex: 6, child: viewportColumn),
+                                const SizedBox(width: 24),
+                                Expanded(flex: 5, child: resultsColumn),
+                              ],
+                            )
+                          else ...[
+                            viewportColumn,
+                            const SizedBox(height: 18),
+                            resultsColumn,
+                          ],
+                          const SizedBox(height: 28),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         );
@@ -195,47 +253,251 @@ class _BlindAssistanceScreenState extends State<BlindAssistanceScreen>
   }
 }
 
-class _AlertChannelStatusRow extends StatelessWidget {
-  const _AlertChannelStatusRow({required this.state});
+class _EditorialHeader extends StatelessWidget {
+  const _EditorialHeader({
+    required this.state,
+    required this.onModeChanged,
+  });
 
   final BlindAssistanceState state;
+  final ValueChanged<BlindAssistanceMode> onModeChanged;
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    final t = SamanvayaDesignTokens.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _ChannelChip(
-          icon: state.audioAlertsEnabled
-              ? Icons.volume_up_outlined
-              : Icons.volume_off_outlined,
-          label: state.audioAlertsEnabled ? 'Audio On' : 'Audio Off',
-          active: state.audioAlertsEnabled,
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const EditorialEyebrow('Samanvaya · Visual Assistance'),
+            _ModeStatusDot(state: state),
+          ],
         ),
-        _ChannelChip(
-          icon: Icons.vibration_outlined,
-          label: state.hapticAlertsEnabled ? 'Haptics On' : 'Haptics Off',
-          active: state.hapticAlertsEnabled,
-        ),
-        _ChannelChip(
-          icon: Icons.visibility_outlined,
-          label: state.visualAlertsEnabled ? 'Visual On' : 'Visual Off',
-          active: state.visualAlertsEnabled,
-        ),
-        if (state.sensoryFriendlyMode)
-          const _ChannelChip(
-            icon: Icons.spa_outlined,
-            label: 'Sensory-Friendly',
-            active: true,
+        const SizedBox(height: 8),
+        Text(
+          'Offline-first camera awareness, directional hints, and instant text '
+          'reading with coordinated speech and haptics.',
+          style: textTheme.bodyMedium?.copyWith(
+            color: t.secondaryText,
+            height: 1.45,
           ),
+        ),
+        const SizedBox(height: 16),
+        Semantics(
+          label: 'Assistance mode selector',
+          child: Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: t.secondaryBackground,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: t.border),
+            ),
+            child: Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                _ModePillButton(
+                  icon: Icons.radar_rounded,
+                  label: 'Detect',
+                  selected:
+                      state.mode == BlindAssistanceMode.detectSurroundings,
+                  onTap: () =>
+                      onModeChanged(BlindAssistanceMode.detectSurroundings),
+                ),
+                _ModePillButton(
+                  icon: Icons.document_scanner_outlined,
+                  label: 'Read Text',
+                  selected: state.mode == BlindAssistanceMode.readText,
+                  onTap: () => onModeChanged(BlindAssistanceMode.readText),
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
 }
 
-class _ChannelChip extends StatelessWidget {
-  const _ChannelChip({
+class _ModePillButton extends StatelessWidget {
+  const _ModePillButton({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = SamanvayaDesignTokens.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? t.primaryButton : Colors.transparent,
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 18,
+                  color: selected ? t.primaryButtonText : t.secondaryText,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: selected ? t.primaryButtonText : t.primaryText,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ModeStatusDot extends StatelessWidget {
+  const _ModeStatusDot({required this.state});
+
+  final BlindAssistanceState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = SamanvayaDesignTokens.of(context);
+    final label = state.isHybridMode
+        ? 'HYBRID ACTIVE'
+        : (state.isDemoMode ? 'DEMO ACTIVE' : 'LIVE ACTIVE');
+    final dot = state.isDemoMode ? t.accent : t.success;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: t.eyebrowText,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.2,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Dark espresso editorial summary card inspired by the reference design's
+/// brief/readiness card — keeps alert channel status & mode crystal clear.
+class _DarkBriefCard extends StatelessWidget {
+  const _DarkBriefCard({required this.state});
+
+  final BlindAssistanceState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = SamanvayaDesignTokens.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final isDetect = state.mode == BlindAssistanceMode.detectSurroundings;
+    final itemCount = state.latestDetection?.items.length ?? 0;
+    final ocrLines = state.latestOcr?.blocks.length ?? 0;
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: t.heroSurface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: t.isDark ? t.border : const Color(0xFF3E332C),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          EditorialEyebrow('Session brief', color: t.heroMutedText),
+          const SizedBox(height: 6),
+          Text(
+            isDetect ? 'Surroundings Monitor' : 'Text Reader (OCR)',
+            style: textTheme.headlineSmall?.copyWith(
+              color: t.heroText,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.4,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            isDetect
+                ? '$itemCount item(s) in latest scan · heuristic only'
+                : '$ocrLines line(s) recognized · ephemeral memory',
+            style: textTheme.bodySmall?.copyWith(color: t.heroMutedText),
+          ),
+          const SizedBox(height: 16),
+          Divider(height: 1, color: Colors.white.withValues(alpha: 0.14)),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _HeroChannelChip(
+                icon: state.audioAlertsEnabled
+                    ? Icons.volume_up_outlined
+                    : Icons.volume_off_outlined,
+                label: state.audioAlertsEnabled ? 'Audio On' : 'Audio Off',
+                active: state.audioAlertsEnabled,
+              ),
+              _HeroChannelChip(
+                icon: Icons.vibration_outlined,
+                label: state.hapticAlertsEnabled ? 'Haptics On' : 'Haptics Off',
+                active: state.hapticAlertsEnabled,
+              ),
+              _HeroChannelChip(
+                icon: Icons.visibility_outlined,
+                label: state.visualAlertsEnabled ? 'Visual On' : 'Visual Off',
+                active: state.visualAlertsEnabled,
+              ),
+              if (state.sensoryFriendlyMode)
+                const _HeroChannelChip(
+                  icon: Icons.spa_outlined,
+                  label: 'Sensory-Friendly',
+                  active: true,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroChannelChip extends StatelessWidget {
+  const _HeroChannelChip({
     required this.icon,
     required this.label,
     required this.active,
@@ -247,34 +509,35 @@ class _ChannelChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final t = SamanvayaDesignTokens.of(context);
     return Semantics(
       label: label,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(
           color: active
-              ? scheme.secondaryContainer
-              : scheme.surfaceContainerHighest,
+              ? Colors.white.withValues(alpha: 0.12)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: active
+                ? Colors.white.withValues(alpha: 0.24)
+                : Colors.white.withValues(alpha: 0.14),
+          ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               icon,
-              size: 16,
-              color: active
-                  ? scheme.onSecondaryContainer
-                  : scheme.onSurfaceVariant,
+              size: 14,
+              color: active ? t.heroText : t.heroMutedText,
             ),
             const SizedBox(width: 6),
             Text(
               label,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: active
-                    ? scheme.onSecondaryContainer
-                    : scheme.onSurfaceVariant,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: active ? t.heroText : t.heroMutedText,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -308,6 +571,7 @@ class _PrimaryControlsBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = SamanvayaDesignTokens.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -319,6 +583,9 @@ class _PrimaryControlsBar extends StatelessWidget {
             ),
             label: Text(isScanning ? 'Pause Live Scan' : 'Start Live Scan'),
             style: FilledButton.styleFrom(
+              backgroundColor: t.primaryButton,
+              foregroundColor: t.primaryButtonText,
+              shape: const StadiumBorder(),
               minimumSize: const Size(double.infinity, 54),
             ),
           )
@@ -328,6 +595,9 @@ class _PrimaryControlsBar extends StatelessWidget {
             icon: const Icon(Icons.document_scanner_outlined),
             label: Text(isBusy ? 'Scanning Text…' : 'Read Text (OCR)'),
             style: FilledButton.styleFrom(
+              backgroundColor: t.primaryButton,
+              foregroundColor: t.primaryButtonText,
+              shape: const StadiumBorder(),
               minimumSize: const Size(double.infinity, 54),
             ),
           ),
@@ -338,17 +608,25 @@ class _PrimaryControlsBar extends StatelessWidget {
           children: [
             OutlinedButton.icon(
               onPressed: enabled && !isBusy ? onScanOnce : null,
-              icon: const Icon(Icons.camera_alt_outlined),
+              icon: const Icon(Icons.camera_alt_outlined, size: 18),
               label: Text(isDetectMode ? 'Scan Once' : 'Capture Again'),
               style: OutlinedButton.styleFrom(
+                foregroundColor: t.primaryText,
+                backgroundColor: t.card,
+                side: BorderSide(color: t.border),
+                shape: const StadiumBorder(),
                 minimumSize: const Size(156, 48),
               ),
             ),
             OutlinedButton.icon(
               onPressed: onRepeatAlert,
-              icon: const Icon(Icons.replay_rounded),
+              icon: const Icon(Icons.replay_rounded, size: 18),
               label: const Text('Repeat Alert'),
               style: OutlinedButton.styleFrom(
+                foregroundColor: t.primaryText,
+                backgroundColor: t.card,
+                side: BorderSide(color: t.border),
+                shape: const StadiumBorder(),
                 minimumSize: const Size(156, 48),
               ),
             ),
