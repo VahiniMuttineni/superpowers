@@ -186,16 +186,27 @@ class SignRecognitionPanel extends StatelessWidget {
                         ),
                         if (latest.isSupported) ...[
                           const SizedBox(height: 10),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: FilledButton.icon(
-                              onPressed: controller.speakLatestRecognized,
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size(144, 48),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 8,
+                            children: [
+                              FilledButton.icon(
+                                onPressed: controller.speakLatestRecognized,
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size(144, 48),
+                                ),
+                                icon: const Icon(Icons.volume_up),
+                                label: const Text('Speak Aloud'),
                               ),
-                              icon: const Icon(Icons.volume_up),
-                              label: const Text('Speak Aloud'),
-                            ),
+                              OutlinedButton.icon(
+                                onPressed: controller.stopSpeaking,
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(120, 48),
+                                ),
+                                icon: const Icon(Icons.stop),
+                                label: const Text('Stop Audio'),
+                              ),
+                            ],
                           ),
                         ],
                       ],

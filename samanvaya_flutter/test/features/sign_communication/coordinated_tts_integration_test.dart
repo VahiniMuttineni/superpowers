@@ -117,6 +117,71 @@ void main() {
     );
 
     test(
+      'handles skippedBusy, skippedInactiveModule, and cancelled outcomes cleanly',
+      () async {
+        final coordinator = MockSpeechCoordinator(manualCompletion: true);
+        final aacFuture = coordinator.speak(
+          const SpeechRequest(
+            owner: SpeechOwner.aacCommunication,
+            text: 'Explicit AAC ongoing',
+            priority: SpeechPriority.explicit,
+          ),
+        );
+
+        // Automatic request blocked by higher-priority explicit speech -> skippedBusy.
+        final automaticTts = CoordinatedCommunicationTtsService(
+          speechCoordinator: coordinator,
+          defaultPriority: SpeechPriority.automatic,
+        );
+        final stt = MockSpeechToTextService();
+        final captionsController = CaptionsController(
+          speechToTextService: stt,
+          ttsService: automaticTts,
+        );
+
+        await captionsController.speakTypedMessage('Queued automatic');
+        expect(automaticTts.lastOutcome, SpeechOutcome.skippedBusy);
+        expect(captionsController.statusInfo.status, SignFeatureStatus.success);
+        expect(captionsController.statusInfo.message, contains('skipped'));
+
+        // Switch active module away from Sign Communication -> skippedInactiveModule.
+        coordinator.completeActive();
+        await aacFuture;
+        await coordinator.onActiveModuleChanged(SpeechOwner.blindAssistance);
+        await captionsController.speakTypedMessage('Inactive module automatic');
+        expect(automaticTts.lastOutcome, SpeechOutcome.skippedInactiveModule);
+        expect(captionsController.statusInfo.status, SignFeatureStatus.success);
+        expect(captionsController.statusInfo.message, contains('inactive'));
+
+        // Explicit sign-to-speech starts and is cancelled cleanly via stopForOwner.
+        final explicitTts = CoordinatedCommunicationTtsService(
+          speechCoordinator: coordinator,
+        );
+        final explicitCaptions = CaptionsController(
+          speechToTextService: stt,
+          ttsService: explicitTts,
+        );
+        final pendingSpeak = explicitCaptions.speakTypedMessage('Cancel me');
+        await explicitTts.stop();
+        await pendingSpeak;
+        expect(explicitTts.lastOutcome, SpeechOutcome.cancelled);
+        expect(explicitCaptions.statusInfo.status, SignFeatureStatus.success);
+        expect(explicitCaptions.statusInfo.message, contains('stopped'));
+        expect(
+          coordinator.stoppedOwners,
+          contains(SpeechOwner.signCommunication),
+        );
+
+        explicitCaptions.dispose();
+        captionsController.dispose();
+        stt.dispose();
+        automaticTts.dispose();
+        explicitTts.dispose();
+        coordinator.dispose();
+      },
+    );
+
+    test(
       'surfaces coordinator unavailable errors into CaptionsController and SignToSpeechController',
       () async {
         final coordinator = MockSpeechCoordinator(simulateUnavailable: true);
@@ -253,13 +318,34 @@ void main() {
         );
         expect(coordinator.spokenRequests.first.locale, 'en-IN');
 
-        // Unmounting the screen releases SpeechOwner.signCommunication playback.
-        await tester.pumpWidget(const SizedBox.shrink());
+        // Tap Stop Audio in Sign-to-Speech UI stops SignCommunication speech.
+        await tester.ensureVisible(find.text('Stop Audio'));
+        await tester.tap(find.text('Stop Audio'));
+        await tester.pump();
         expect(
           coordinator.stoppedOwners,
           contains(SpeechOwner.signCommunication),
         );
         expect(coordinator.state.value.isSpeaking, isFalse);
+
+        // Unmounting the screen stops Member 3 without disposing the shared coordinator.
+        await tester.pumpWidget(const SizedBox.shrink());
+        expect(coordinator.state.value.isSpeaking, isFalse);
+
+        // Shared coordinator remains alive for AAC Communication after leaving Member 3.
+        final postLeaveFuture = coordinator.speak(
+          const SpeechRequest(
+            owner: SpeechOwner.aacCommunication,
+            text: 'AAC still works',
+            priority: SpeechPriority.explicit,
+          ),
+        );
+        expect(
+          coordinator.state.value.activeOwner,
+          SpeechOwner.aacCommunication,
+        );
+        coordinator.completeActive();
+        expect(await postLeaveFuture, SpeechOutcome.completed);
 
         // Live preference update check cleanly works without assertion failures.
         await (deps.preferencesService as MockPreferencesService).update(

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../../../core/config/app_dependencies.dart';
 import '../../../core/services/app_shell_contract.dart';
 import '../../../core/services/preferences_service.dart';
 import '../../../core/services/speech_coordinator.dart';
@@ -69,6 +70,7 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
   MockSignRecognitionService? _ownedSignRecognition;
   MockSignAvatarService? _ownedSignAvatar;
   ValueListenable<PreferencesState>? _boundPreferencesState;
+  bool _dependenciesBound = false;
 
   late final CaptionsController _captionsController;
   late final TextToSignController _textToSignController;
@@ -78,64 +80,101 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
   void initState() {
     super.initState();
     _mode = widget.initialMode;
-    final scopeDeps = context
-        .getInheritedWidgetOfExactType<AppDependenciesScope>()
-        ?.dependencies;
+    _activeConfig = widget.configListenable?.value ?? widget.config;
+    widget.configListenable?.addListener(_onConfigChanged);
+  }
 
-    if (widget.configListenable != null) {
-      _activeConfig = widget.configListenable!.value;
-      widget.configListenable!.addListener(_onConfigChanged);
-    } else if (scopeDeps != null &&
-        widget.config == const SignCommunicationConfig()) {
-      _boundPreferencesState = scopeDeps.preferencesService.state;
-      _activeConfig = SignCommunicationConfig.fromPreferencesDraft(
-        _boundPreferencesState!.value.current,
+  AppDependencies? _maybeScopeDependencies(BuildContext context) {
+    if (context.getInheritedWidgetOfExactType<AppDependenciesScope>() == null) {
+      return null;
+    }
+    return AppDependenciesScope.of(context);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scopeDeps = _maybeScopeDependencies(context);
+
+    if (!_dependenciesBound) {
+      _dependenciesBound = true;
+      if (widget.configListenable == null &&
+          scopeDeps != null &&
+          widget.config == const SignCommunicationConfig()) {
+        _boundPreferencesState = scopeDeps.preferencesService.state;
+        _activeConfig = SignCommunicationConfig.fromPreferencesDraft(
+          _boundPreferencesState!.value.current,
+        );
+        _boundPreferencesState!.addListener(_onPreferencesChanged);
+      }
+
+      final stt =
+          widget.speechToTextService ?? (_ownedStt = MockSpeechToTextService());
+      final resolvedCoordinator =
+          widget.speechCoordinator ?? scopeDeps?.speechCoordinator;
+      final tts =
+          widget.ttsService ??
+          (resolvedCoordinator != null
+              ? (_ownedCoordinatedTts = CoordinatedCommunicationTtsService(
+                  speechCoordinator: resolvedCoordinator,
+                  defaultLocale: _activeConfig.effectiveLocale,
+                ))
+              : (_ownedMockTts = MockCommunicationTtsService(
+                  defaultLocale: _activeConfig.effectiveLocale,
+                )));
+      final recognition =
+          widget.signRecognitionService ??
+          (_ownedSignRecognition = MockSignRecognitionService());
+      final textToSign =
+          widget.textToSignService ?? const MockTextToSignService();
+      final avatar =
+          widget.signAvatarService ??
+          (_ownedSignAvatar = MockSignAvatarService(
+            reduceMotion: _activeConfig.reduceMotion,
+          ));
+
+      _captionsController = CaptionsController(
+        speechToTextService: stt,
+        ttsService: tts,
+        config: _activeConfig,
       );
-      _boundPreferencesState!.addListener(_onPreferencesChanged);
-    } else {
-      _activeConfig = widget.config;
+      _textToSignController = TextToSignController(
+        textToSignService: textToSign,
+        signAvatarService: avatar,
+        config: _activeConfig,
+      );
+      _signToSpeechController = SignToSpeechController(
+        signRecognitionService: recognition,
+        ttsService: tts,
+        config: _activeConfig,
+      );
+      return;
     }
 
-    final stt =
-        widget.speechToTextService ?? (_ownedStt = MockSpeechToTextService());
-    final resolvedCoordinator =
-        widget.speechCoordinator ?? scopeDeps?.speechCoordinator;
-    final tts =
-        widget.ttsService ??
-        (resolvedCoordinator != null
-            ? (_ownedCoordinatedTts = CoordinatedCommunicationTtsService(
-                speechCoordinator: resolvedCoordinator,
-                defaultLocale: _activeConfig.effectiveLocale,
-              ))
-            : (_ownedMockTts = MockCommunicationTtsService(
-                defaultLocale: _activeConfig.effectiveLocale,
-              )));
-    final recognition =
-        widget.signRecognitionService ??
-        (_ownedSignRecognition = MockSignRecognitionService());
-    final textToSign =
-        widget.textToSignService ?? const MockTextToSignService();
-    final avatar =
-        widget.signAvatarService ??
-        (_ownedSignAvatar = MockSignAvatarService(
-          reduceMotion: _activeConfig.reduceMotion,
-        ));
-
-    _captionsController = CaptionsController(
-      speechToTextService: stt,
-      ttsService: tts,
-      config: _activeConfig,
-    );
-    _textToSignController = TextToSignController(
-      textToSignService: textToSign,
-      signAvatarService: avatar,
-      config: _activeConfig,
-    );
-    _signToSpeechController = SignToSpeechController(
-      signRecognitionService: recognition,
-      ttsService: tts,
-      config: _activeConfig,
-    );
+    if (scopeDeps != null) {
+      final updatedCoordinator = scopeDeps.speechCoordinator;
+      if (widget.ttsService == null &&
+          widget.speechCoordinator == null &&
+          updatedCoordinator != null &&
+          _ownedCoordinatedTts != null) {
+        _ownedCoordinatedTts!.updateCoordinator(updatedCoordinator);
+      }
+      if (widget.configListenable == null &&
+          widget.config == const SignCommunicationConfig() &&
+          !identical(
+            _boundPreferencesState,
+            scopeDeps.preferencesService.state,
+          )) {
+        _boundPreferencesState?.removeListener(_onPreferencesChanged);
+        _boundPreferencesState = scopeDeps.preferencesService.state;
+        _boundPreferencesState!.addListener(_onPreferencesChanged);
+        _applyConfig(
+          SignCommunicationConfig.fromPreferencesDraft(
+            _boundPreferencesState!.value.current,
+          ),
+        );
+      }
+    }
   }
 
   @override

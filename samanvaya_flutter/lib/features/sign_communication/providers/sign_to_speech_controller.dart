@@ -6,6 +6,7 @@ import '../models/feature_view_status.dart';
 import '../models/sign_communication_config.dart';
 import '../models/sign_recognition_result.dart';
 import '../services/communication_tts_service.dart';
+import '../services/coordinated_communication_tts_service.dart';
 import '../services/sign_communication_exceptions.dart';
 import '../services/sign_recognition_service.dart';
 
@@ -175,6 +176,11 @@ class SignToSpeechController extends ChangeNotifier {
     }
     try {
       await _ttsService.speak(latest.text, locale: _config.effectiveLocale);
+      final outcomeStatus = coordinatedSpeechStatusInfo(_ttsService);
+      if (outcomeStatus != null) {
+        _statusInfo = outcomeStatus;
+        _notifySafely();
+      }
     } on SignCommunicationServiceException catch (e) {
       _statusInfo = e.isUnavailable
           ? SignFeatureStateInfo.unavailable(e.message)
