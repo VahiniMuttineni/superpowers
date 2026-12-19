@@ -92,9 +92,10 @@ Shared native plugins installed by Member 1 (`samanvaya_flutter/pubspec.yaml`):
 - `tflite_flutter: 0.12.1` (Member 2 on-device object & person detection runtime)
 
 ### Platform Requirements & Permissions Configured
-- **Android:** `minSdk = 26` (`android/app/build.gradle.kts`); `CAMERA`, `VIBRATE`, optional `<uses-feature android:name="android.hardware.camera" android:required="false"/>`, and `<queries>` `android.intent.action.TTS_SERVICE` (`AndroidManifest.xml`).
-- **iOS:** Deployment target `15.0` (already set in `project.pbxproj`); `NSCameraUsageDescription` (`Info.plist`).
-- **Not added yet:** `RECORD_AUDIO` / `NSMicrophoneUsageDescription` / `NSSpeechRecognitionUsageDescription` (add during Member 3 STT integration) and foreground location permissions (add during Member 4 GPS integration).
+- **Android:** `minSdk = 26` (`android/app/build.gradle.kts`); `INTERNET` (for release Open-Meteo & Serverpod requests), `CAMERA`, `VIBRATE`, foreground-only `ACCESS_COARSE_LOCATION` & `ACCESS_FINE_LOCATION`, optional `<uses-feature android:name="android.hardware.camera" android:required="false"/>`, and `<queries>` `android.intent.action.TTS_SERVICE` (`AndroidManifest.xml`).
+- **iOS:** Deployment target `15.0` (already set in `project.pbxproj`); `NSCameraUsageDescription` and foreground-only `NSLocationWhenInUseUsageDescription` (`Info.plist`).
+- **Not added yet:** `RECORD_AUDIO` / `NSMicrophoneUsageDescription` / `NSSpeechRecognitionUsageDescription` (add during Member 3 STT integration). Background location permissions (`ACCESS_BACKGROUND_LOCATION`, `NSLocationAlways*`) are intentionally **not** added.
+- **iOS `geolocator` background-permission bypass:** Because Samanvaya uses foreground-only location, build iOS releases with `BYPASS_PERMISSION_LOCATION_ALWAYS=1 flutter build ios` (Swift Package Manager) or add `BYPASS_PERMISSION_LOCATION_ALWAYS=1` to `GCC_PREPROCESSOR_DEFINITIONS` for the `geolocator_apple` target (CocoaPods) so Apple review does not require `NSLocationAlwaysAndWhenInUseUsageDescription`.
 
 ### Camera Lifecycle Rules (Members 2 & 3)
 - Only **one** active `CameraController` should hold the camera hardware at a time.
@@ -140,6 +141,30 @@ Shared packages installed (`samanvaya_flutter/pubspec.yaml`):
 - **3D Avatar model(s) (GLB/GLTF/VRM):** **Pending Member 3 verification** — confirm redistribution, modification, and attribution terms (e.g., CC-BY vs. restricted commercial/hackathon terms).
 - **ISL animation clips:** **Pending Member 3 verification** — confirm authorship/source license and attribution; never claim complete ISL grammar or open-ended vocabulary coverage.
 
+### Environmental Location, Weather (Open-Meteo), Motion & Local Persistence (Stage 5.3.3 — Member 4)
+
+Shared packages installed (`samanvaya_flutter/pubspec.yaml`):
+- `geolocator: 14.2.0` (MIT; foreground-only location for Member 4 `LocationService`)
+- `http: 1.7.0` (direct `^1.6.0`, BSD-3-Clause; promoted from transitive for `WeatherService`)
+- `sensors_plus: 7.1.1` (BSD-3-Clause; optional `MotionSensorService`)
+- `shared_preferences: 2.5.6` (BSD-3-Clause; local cache for guest preferences & local-first visual schedules — prefer `SharedPreferencesAsync` or `SharedPreferencesWithCache` for new code)
+
+**Foreground-only permissions configured:**
+- **Android:** `INTERNET`, `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION` (no `ACCESS_BACKGROUND_LOCATION`; no duplicate declarations).
+- **iOS:** `NSLocationWhenInUseUsageDescription` only (no `NSLocationAlways*`; use `BYPASS_PERMISSION_LOCATION_ALWAYS=1` during iOS builds).
+
+**Open-Meteo weather API evaluation:**
+- **Cost & API key:** Free for **non-commercial** use (hackathon/education/personal projects); **no API key required** (no secrets to commit). Commercial apps with ads/subscriptions require a paid Open-Meteo plan + API key (`customer-api.open-meteo.com`).
+- **Rate limits (free tier, per IP):** 600 calls/min · 5,000 calls/hr · 10,000 calls/day.
+- **Attribution license:** **CC BY 4.0** — must display clear attribution to Open-Meteo (and link to license) near weather data in the UI.
+- **Endpoint hygiene:** Enforce HTTPS, request timeout (e.g., 8s), short-lived in-memory caching, and graceful `isStale: true` fallback on failure.
+
+**Privacy, permission denial & offline fallback:**
+- **No precise location history:** Keep GPS coordinates ephemeral in memory inside `LocationService`; do **not** persist coordinates to `shared_preferences` or PostgreSQL by default.
+- **Permission denied / service disabled:** Return `denied`, `deniedForever`, or `serviceDisabled` cleanly; keep Environmental & Accessibility screens usable with retry/settings guidance and mock/demo scenarios.
+- **Offline fallback:** Return last short-lived in-memory `WeatherReport` (`isStale: true`) or clear offline error state; `RuleBasedEnvironmentalAlertService` and local visual schedules remain 100% functional offline.
+- **Optional motion sensing:** Check `MotionSensorService.isAvailable()` first and degrade cleanly to unavailable on web/desktop/emulators without sensors.
+
 ### Supported Platforms Matrix
 
 | Capability | Android (`26+`) | iOS (`15.0+`) | Web | Desktop (macOS/Win/Linux) |
@@ -148,6 +173,10 @@ Shared packages installed (`samanvaya_flutter/pubspec.yaml`):
 | `flutter_tts` | Supported | Supported | Supported | macOS/Windows supported |
 | `google_mlkit_text_recognition` | Supported | Supported | Unavailable (use mock) | Unavailable (use mock) |
 | `tflite_flutter` | Supported (`26+`) | Supported (physical device recommended) | Unavailable (use mock) | Supported (runtime) |
+| `geolocator` (foreground) | Supported | Supported | Supported (browser geolocation) | Supported (OS dependent) |
+| `http` (Open-Meteo) | Supported | Supported | Supported (CORS OK) | Supported |
+| `sensors_plus` (optional) | Supported | Supported | Partial (browser-gated) | Unavailable (use mock) |
+| `shared_preferences` | Supported | Supported | Supported | Supported |
 | Haptics (`FlutterHapticFeedbackService`) | Supported | Supported | Safe no-op | Safe no-op |
 
 > **Verification note:** `flutter_tts`, `camera`, `google_mlkit_text_recognition`, and `tflite_flutter` require real-device/emulator testing for native runtime verification. Web preview & unit tests continue using mock/unavailable services.

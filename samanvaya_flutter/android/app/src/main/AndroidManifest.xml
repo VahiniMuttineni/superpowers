@@ -1,8 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Network access for release Android builds (Open-Meteo weather API and Serverpod backend). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Camera access for Blind Assistance (Member 2) and Sign Communication (Member 3). -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <!-- Vibration feedback for accessibility alerts. -->
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <!-- Foreground-only location for Environmental weather advisories (Member 4). No background tracking. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <!-- Keep camera optional so devices without camera hardware can still install Samanvaya. -->
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
 

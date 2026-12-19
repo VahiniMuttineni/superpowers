@@ -91,6 +91,12 @@ Check out **only** your assigned branch:
 | `tflite_flutter` | `0.12.1` | Member 2 (`ObjectDetectionService`) | Apache-2.0 | Android (`26+`), iOS (`12.0+`, physical device recommended), macOS, Windows, Linux | Selected over `google_mlkit_object_detection` for explicit `"person"` & COCO obstacle labels |
 | `web` | `1.1.1` *(direct `>=1.1.0 <1.1.2`)* | Member 3 (avatar Web bridge) | BSD-3-Clause | Web | Previously transitive (`1.1.2`); constrained for Dart `3.12.2` (`sdk: ^3.4.0`) |
 | `webview_flutter` | `4.13.1` *(direct `>=4.10.0 <4.14.0`)* | Member 3 (`SignAvatarService` mobile/macOS renderer) | BSD-3-Clause | Android (`19+`), iOS (`12.0+`), macOS | Does **not** support Web; local lockfile resolved transitive `webview_flutter_wkwebview: 3.27.2` (`flutter: >=3.47.0`) on Flutter `3.50.3` |
+| `geolocator` | `14.2.0` | Member 4 (`LocationService`) | MIT | Android, iOS, Web, macOS, Windows, Linux | Foreground-only location (`ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION`, `NSLocationWhenInUseUsageDescription`); **no background tracking** |
+| `http` | `1.7.0` *(direct `^1.6.0`)* | Member 4 (`WeatherService`) | BSD-3-Clause | All platforms | Previously transitive; promoted to direct dep (`sdk: ^3.5.0`) for Open-Meteo HTTPS requests |
+| `sensors_plus` | `7.1.1` | Member 4 (`MotionSensorService`, optional) | BSD-3-Clause | Android, iOS, Web (partial) | Optional motion sensing; gracefully returns unavailable on devices/browsers without sensors |
+| `shared_preferences` | `2.5.6` | Member 1 (`PreferencesService`), Member 4 (`VisualScheduleService`, guest phrases) | BSD-3-Clause | Android, iOS, Web, macOS, Windows, Linux | Lightweight local cache; local lockfile resolved transitive `shared_preferences_foundation: 2.6.2` (`flutter: >=3.47.0`) on Flutter `3.50.3` |
+
+> **Transitive CI lockfile limitation:** All direct plugins satisfy Flutter `3.44.4` / Dart `3.12.2`, but `pubspec.lock` is generated on local Flutter `3.50.3` / Dart `3.14.3`, pinning transitive `shared_preferences_foundation 2.6.2`, `webview_flutter_wkwebview 3.27.2`, and 11 pre-existing packages requiring Dart `>=3.13` / Flutter `>=3.47`. CI running `flutter pub get` (without `--enforce-lockfile`) re-resolves transitives dynamically; regenerate `pubspec.lock` on Flutter `3.44.4` or align CI to `3.50.3` in a dedicated PR if strict lockfile enforcement is needed.
 
 ### Object Detection Runtime Comparison (`google_mlkit_object_detection` vs `tflite_flutter`)
 - **`google_mlkit_object_detection` (`^1.0.3`):** Base model only emits 5 coarse categories (`Home good`, `Fashion good`, `Food`, `Place`, `Plant`) — does **not** label `"person"`, `"chair"`, or specific obstacles without a custom `.tflite` model; Android/iOS only.
@@ -100,10 +106,8 @@ Check out **only** your assigned branch:
 
 | Candidate Area | Consumer(s) | Status |
 | --- | --- | --- |
-| `shared_preferences` | Member 1 (`PreferencesService`), Member 4 (guest phrases, local visual schedules) | Pending approval |
 | Speech-to-text plugin | Member 3 (`SpeechToTextService`) | Pending platform check (+ `RECORD_AUDIO` / `NSMicrophoneUsageDescription` / `NSSpeechRecognitionUsageDescription`) |
 | 3D avatar / animation assets (`assets/avatar/`, `assets/sign_animations/`) | Member 3 | **Pending assets & licensing** (folders contain `.gitkeep` only; not declared in `pubspec.yaml` yet) |
-| Location, HTTP/weather, motion sensors | Member 4 | Pending review (+ foreground location permissions) |
 
 > **Haptics note:** Built-in Flutter `HapticFeedback` is already used by Member 2's `FlutterHapticFeedbackService` — no duplicate vibration plugin required. Android `VIBRATE` permission is already configured.
 

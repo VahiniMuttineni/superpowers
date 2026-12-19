@@ -324,7 +324,7 @@ All local feature controllers expose four explicit states:
   ```
 - **Models:** `LocationSnapshot` (`latitude: double`, `longitude: double`, `accuracyMeters: double?`, `capturedAt: DateTime`), `LocationPermissionState` (`granted`, `denied`, `deniedForever`, `serviceDisabled`, `unavailable`).
 - **Validation / errors:** Handles disabled GPS, timeout, and denied permission without blocking other tabs.
-- **Permissions:** Foreground location only (Member 1 manages). **Offline:** Returns last ephemeral in-memory reading or `null` — **do not persist precise location history by default.**
+- **Permissions:** Foreground location only (`ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, `NSLocationWhenInUseUsageDescription`; managed by Member 1; **no background tracking**). **Plugin:** `geolocator: 14.2.0` (MIT). **Offline:** Returns last ephemeral in-memory reading or `null` — **do not persist precise location history by default.**
 - **Mock:** `MockLocationService` returning configurable sample coordinates.
 
 ### 7.2 `WeatherService`
@@ -337,7 +337,8 @@ All local feature controllers expose four explicit states:
   ```
 - **Models:** `WeatherReport` (`temperatureC: double`, `conditionCode: String`, `summary: String`, `humidityPercent: int?`, `windSpeedKph: double?`, `observedAt: DateTime`, `isStale: bool`).
 - **Validation / errors:** Enforces request timeout (e.g., 8s), validates numeric ranges, falls back to last short-lived in-memory report marked `isStale: true`, or returns `error`/`unavailable`.
-- **Secrets rule:** Never commit API keys to Git; use an unauthenticated public endpoint for MVP (e.g., evaluated by Member 1) or runtime `--dart-define`.
+- **Plugin & provider (Stage 5.3.3):** `http: 1.7.0` (direct `^1.6.0`, BSD-3-Clause). Recommended free non-commercial provider: **Open-Meteo** (no API key, CC BY 4.0 attribution required in UI, 600/min · 5,000/hr · 10,000/day free limits).
+- **Secrets rule:** Never commit API keys to Git; use an unauthenticated public endpoint for MVP (Open-Meteo free tier) or runtime `--dart-define`.
 - **Permissions / offline:** Uses `LocationSnapshot`; shows clear offline fallback. **Mock:** `MockWeatherService` returning sample conditions & extreme-weather test states.
 
 ### 7.3 `EnvironmentalAlertService`
@@ -362,6 +363,7 @@ All local feature controllers expose four explicit states:
   }
   ```
 - **Models:** `MotionSnapshot` (`accelMagnitude: double`, `isMoving: bool`, `timestamp: DateTime`).
+- **Plugin (optional):** `sensors_plus: 7.1.1` (BSD-3-Clause).
 - **Permissions / offline:** Platform motion sensor check; gracefully returns `unavailable` on web/emulators without sensors. **Mock:** `MockMotionSensorService`.
 
 ### 7.5 `AccessibilityProfileService`
@@ -413,6 +415,7 @@ All local feature controllers expose four explicit states:
   ```
 - **Models:** `ScheduleEntry` (`id: String`, `title: String`, `timeLabel: String`, `iconKey: String`, `notes: String?`, `isCompleted: bool`, `sortOrder: int`).
 - **Validation / errors:** Non-empty title (max 80 chars); handles corrupt local cache by resetting safely to empty/starter sample.
+- **Plugin (Stage 5.3.3):** `shared_preferences: 2.5.6` (BSD-3-Clause; prefer `SharedPreferencesAsync` or `SharedPreferencesWithCache` for new persistence adapters).
 - **Permissions / offline:** 100% local-first offline. **Mock:** `MockVisualScheduleService` with starter daily routine items.
 
 ### 7.9 `SensoryModeService`
