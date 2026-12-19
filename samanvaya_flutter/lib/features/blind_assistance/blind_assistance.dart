@@ -4,6 +4,7 @@
 /// instead of reaching into internal implementation folders.
 library;
 
+export 'blind_assistance_design_tokens.dart';
 export 'models/blind_assistance_models.dart';
 export 'providers/blind_assistance_controller.dart';
 export 'screens/blind_assistance_screen.dart';
