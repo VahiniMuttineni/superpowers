@@ -140,8 +140,8 @@ All local feature controllers expose four explicit states:
   ```
 - **Models:** `CameraStatus` (`uninitialized`, `loading`, `ready`, `permissionDenied`, `unavailable`, `error`), `CameraFrame` (ephemeral in-memory bytes/metadata — never saved to disk or DB).
 - **Validation / errors:** Handles denied/permanently-denied permission and missing camera hardware gracefully.
-- **Permissions:** Camera (Member 1 adds platform manifest/plist entries).
-- **Offline:** 100% offline. **Mock:** `MockCameraService` producing synthetic frames. **Deps:** Platform camera plugin (pending Member 1 approval).
+- **Permissions:** Camera (`CAMERA` + `NSCameraUsageDescription`, managed by Member 1). **Plugin:** `camera: 0.12.2` (shared with Member 3).
+- **Offline:** 100% offline. **Mock:** `MockCameraService` producing synthetic frames.
 
 ### 5.2 `ObjectDetectionService`
 - **Owner:** Member 2 | **Consumers:** Member 2 | **Kind:** Local Dart interface (on-device AI)
@@ -155,7 +155,8 @@ All local feature controllers expose four explicit states:
   ```
 - **Models:** `DetectedItem` (`label: String`, `category: DetectedCategory` [object, person, obstacle], `confidence: double`, `relativePosition: RelativePosition` [left, center, right], `proximityHint: ProximityLevel` [near, medium, far, unknown]), `DetectionResult` (`items: List<DetectedItem>`, `timestamp: DateTime`, `isApproximate: bool`).
 - **Validation / errors:** Filters detections below confidence threshold (e.g., `0.45`); surfaces `unavailable` if on-device model cannot load.
-- **Permissions:** Uses `CameraService` frames. **Offline:** 100% offline. **Mock:** `MockObjectDetectionService` emitting sample chair/person detections.
+- **Plugin:** `tflite_flutter: 0.12.1` (selected over `google_mlkit_object_detection` for explicit `"person"` & COCO obstacle labels; Apache-2.0). Requires a verified `.tflite` model + `labels.txt` in `assets/blind_assistance/` before declaring assets in `pubspec.yaml`.
+- **Permissions:** Uses `CameraService` frames. **Offline:** 100% offline (mobile + desktop; mock/unavailable on web). **Mock:** `MockObjectDetectionService` emitting sample chair/person detections.
 - **MVP note:** Approximate obstacle awareness & person detection only — no safety-critical navigation guarantees.
 
 ### 5.3 `OcrService`
@@ -170,6 +171,7 @@ All local feature controllers expose four explicit states:
   ```
 - **Models:** `OcrBlock` (`text: String`, `confidence: double?`), `OcrResult` (`fullText: String`, `blocks: List<OcrBlock>`, `timestamp: DateTime`).
 - **Validation / errors:** Trims blank text; returns empty `OcrResult` when no text is detected; catches OCR engine errors without crashing camera preview.
+- **Plugin:** `google_mlkit_text_recognition: 1.0.3` (Android `21+`, iOS `15.0+`; mock/unavailable on web/desktop).
 - **Permissions:** Uses `CameraService`. **Offline:** On-device OCR preferred. **Mock:** `MockOcrService` returning sample signboard/document text.
 - **Privacy:** OCR captures remain ephemeral in memory; never persisted by default.
 
@@ -185,7 +187,7 @@ All local feature controllers expose four explicit states:
 - **Models:** Input `String` + priority flag; respects `PreferencesService.audioAlertsEnabled` and `voiceLocale ?? preferredLanguage`.
 - **Validation / errors:** Ignores empty strings; throttles repeated identical announcements; degrades cleanly when TTS voice unavailable.
 - **Permissions:** None (audio output). **Offline:** Yes (using platform TTS voices). **Mock:** `MockAnnouncementService` recording spoken queue.
-- **Integration dep:** Coordinate shared TTS package choice with Member 1 & Member 3 (`CommunicationTtsService`).
+- **Integration dep:** Shares installed `flutter_tts: 4.2.5` plugin with Member 3 (`CommunicationTtsService`). Stop active speech on screen exit.
 
 ### 5.5 `ProximityAlertFeedbackService` & `HapticFeedbackInterface`
 - **Owner:** Member 2 | **Consumers:** Member 2 (Haptic interface optionally promoted to `core/` if shared) | **Kind:** Local Dart interface
@@ -241,7 +243,7 @@ All local feature controllers expose four explicit states:
   ```
 - **Validation / errors:** Skips blank strings; respects `voiceLocale ?? preferredLanguage`; handles missing TTS voice gracefully.
 - **Permissions:** None. **Offline:** Yes (platform TTS). **Mock:** `MockCommunicationTtsService`.
-- **Integration dep:** Shares underlying TTS plugin selected by Member 1 with Member 2.
+- **Integration dep:** Shares installed `flutter_tts: 4.2.5` plugin with Member 2. Stop active speech on screen exit.
 
 ### 6.3 `SignRecognitionService`
 - **Owner:** Member 3 | **Consumers:** Member 3 | **Kind:** Local Dart interface (on-device gesture AI)
