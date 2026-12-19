@@ -1,14 +1,19 @@
 // Standalone feature-local preview entry point for Chrome / demo verification.
-// Uses **real Chrome webcam** (`camera_web`) + **real Web SpeechSynthesis TTS**
-// (`flutter_tts`), while transparently keeping OCR & object detection on labeled
-// simulated mocks (native-only ML Kit / TFLite run on Android/iOS).
+// Wraps `BlindAssistanceScreen` in `AppDependenciesScope` using Member 1's
+// `FlutterTtsSpeechCoordinator` (single shared coordinator — zero direct
+// `FlutterTts` instance inside `blind_assistance/`) and real Chrome webcam
+// (`camera_web`), while keeping OCR & object detection on labeled simulated
+// mocks (native-only ML Kit / TFLite run on Android/iOS).
 //
 // Run without modifying `lib/main.dart`:
 //   flutter run -d chrome -t lib/features/blind_assistance/blind_assistance_preview_app.dart
 //
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:samanvaya/core/services/mock_preferences_service.dart';
+import 'package:samanvaya/core/config/app_dependencies.dart';
+import 'package:samanvaya/core/services/app_shell_contract.dart';
+import 'package:samanvaya/core/services/flutter_tts_speech_coordinator.dart';
+import 'package:samanvaya/core/services/mock_speech_coordinator.dart';
 
 import 'providers/blind_assistance_controller.dart';
 import 'screens/blind_assistance_screen.dart';
@@ -27,21 +32,34 @@ class BlindAssistancePreviewApp extends StatefulWidget {
 }
 
 class _BlindAssistancePreviewAppState extends State<BlindAssistancePreviewApp> {
-  final MockPreferencesService _preferences = MockPreferencesService();
+  late final AppDependencies _dependencies;
+  late final FlutterTtsSpeechCoordinator _liveSpeechCoordinator;
+  late final MockSpeechCoordinator _mockSpeechCoordinator;
   late BlindAssistanceController _controller;
   bool _useLiveCameraAndAudio = true;
 
   @override
   void initState() {
     super.initState();
-    _preferences.load();
+    _liveSpeechCoordinator = FlutterTtsSpeechCoordinator();
+    _mockSpeechCoordinator = MockSpeechCoordinator();
+    _dependencies = AppDependencies.mock(
+      speechCoordinator: _liveSpeechCoordinator,
+    );
+    _dependencies.preferencesService.load();
     _controller = _buildController();
   }
 
   BlindAssistanceController _buildController() {
     return _useLiveCameraAndAudio
-        ? BlindAssistanceController.webHybrid(preferencesService: _preferences)
-        : BlindAssistanceController.mock(preferencesService: _preferences);
+        ? BlindAssistanceController.webHybrid(
+            preferencesService: _dependencies.preferencesService,
+            speechCoordinator: _liveSpeechCoordinator,
+          )
+        : BlindAssistanceController.mock(
+            preferencesService: _dependencies.preferencesService,
+            speechCoordinator: _mockSpeechCoordinator,
+          );
   }
 
   void _toggleSourceMode(bool useLive) {
@@ -57,69 +75,75 @@ class _BlindAssistancePreviewAppState extends State<BlindAssistancePreviewApp> {
   @override
   void dispose() {
     _controller.dispose();
-    _preferences.dispose();
+    _mockSpeechCoordinator.dispose();
+    // `_dependencies.dispose()` disposes `_liveSpeechCoordinator`.
+    _dependencies.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder(
-      valueListenable: _preferences.state,
-      builder: (context, prefsState, _) {
-        final prefs = prefsState.current;
-        return MaterialApp(
-          title: 'Samanvaya — Blind & Visual Assistance Preview',
-          debugShowCheckedModeBanner: false,
-          theme: ThemeData(
-            useMaterial3: true,
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF005A8D),
-              brightness: prefs.highContrast
-                  ? Brightness.dark
-                  : Brightness.light,
+    return AppDependenciesScope(
+      dependencies: _dependencies,
+      child: ValueListenableBuilder(
+        valueListenable: _dependencies.preferencesService.state,
+        builder: (context, prefsState, _) {
+          final prefs = prefsState.current;
+          return MaterialApp(
+            title: 'Samanvaya — Blind & Visual Assistance Preview',
+            debugShowCheckedModeBanner: false,
+            theme: ThemeData(
+              useMaterial3: true,
+              colorScheme: ColorScheme.fromSeed(
+                seedColor: const Color(0xFF005A8D),
+                brightness: prefs.highContrast
+                    ? Brightness.dark
+                    : Brightness.light,
+              ),
             ),
-          ),
-          builder: (context, child) {
-            return MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: TextScaler.linear(prefs.textScale),
-              ),
-              child: child ?? const SizedBox.shrink(),
-            );
-          },
-          home: Stack(
-            children: [
-              BlindAssistanceScreen(
-                key: ValueKey(_useLiveCameraAndAudio),
-                controller: _controller,
-                preferencesService: _preferences,
-              ),
-              Positioned(
-                right: 12,
-                bottom: 12,
-                child: SafeArea(
-                  child: FloatingActionButton.small(
-                    heroTag: 'preview_prefs',
-                    tooltip:
-                        'Toggle camera source & demo accessibility settings',
-                    onPressed: () => _openQuickPrefs(context),
-                    child: const Icon(Icons.accessibility_new_rounded),
+            builder: (context, child) {
+              return MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(prefs.textScale)),
+                child: child ?? const SizedBox.shrink(),
+              );
+            },
+            home: Stack(
+              children: [
+                BlindAssistanceScreen(
+                  key: ValueKey(_useLiveCameraAndAudio),
+                  controller: _controller,
+                  preferencesService: _dependencies.preferencesService,
+                ),
+                Positioned(
+                  right: 12,
+                  bottom: 12,
+                  child: SafeArea(
+                    child: FloatingActionButton.small(
+                      heroTag: 'preview_prefs',
+                      tooltip:
+                          'Toggle camera source & demo accessibility settings',
+                      onPressed: () => _openQuickPrefs(context),
+                      child: const Icon(Icons.accessibility_new_rounded),
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        );
-      },
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
   void _openQuickPrefs(BuildContext context) {
+    final prefsService = _dependencies.preferencesService;
     showModalBottomSheet<void>(
       context: context,
       builder: (sheetContext) {
         return ValueListenableBuilder(
-          valueListenable: _preferences.state,
+          valueListenable: prefsService.state,
           builder: (context, prefsState, _) {
             final p = prefsState.current;
             return SafeArea(
@@ -149,24 +173,24 @@ class _BlindAssistancePreviewAppState extends State<BlindAssistancePreviewApp> {
                     title: const Text('Audio Alerts (TTS)'),
                     value: p.audioAlertsEnabled,
                     onChanged: (v) =>
-                        _preferences.update(p.copyWith(audioAlertsEnabled: v)),
+                        prefsService.update(p.copyWith(audioAlertsEnabled: v)),
                   ),
                   SwitchListTile(
                     title: const Text('Haptic Alerts'),
                     value: p.hapticAlertsEnabled,
                     onChanged: (v) =>
-                        _preferences.update(p.copyWith(hapticAlertsEnabled: v)),
+                        prefsService.update(p.copyWith(hapticAlertsEnabled: v)),
                   ),
                   SwitchListTile(
                     title: const Text('Visual Alerts'),
                     value: p.visualAlertsEnabled,
                     onChanged: (v) =>
-                        _preferences.update(p.copyWith(visualAlertsEnabled: v)),
+                        prefsService.update(p.copyWith(visualAlertsEnabled: v)),
                   ),
                   SwitchListTile(
                     title: const Text('Sensory-Friendly Mode'),
                     value: p.sensoryFriendlyMode,
-                    onChanged: (v) => _preferences.update(
+                    onChanged: (v) => prefsService.update(
                       p.copyWith(sensoryFriendlyMode: v),
                     ),
                   ),
@@ -174,7 +198,7 @@ class _BlindAssistancePreviewAppState extends State<BlindAssistancePreviewApp> {
                     title: const Text('High Contrast Preview'),
                     value: p.highContrast,
                     onChanged: (v) =>
-                        _preferences.update(p.copyWith(highContrast: v)),
+                        prefsService.update(p.copyWith(highContrast: v)),
                   ),
                 ],
               ),

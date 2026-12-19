@@ -1,7 +1,9 @@
 import 'package:samanvaya/core/services/preferences_service.dart';
+import 'package:samanvaya/core/services/speech_coordinator.dart';
 
 import '../models/blind_assistance_models.dart';
 import 'announcement_service.dart';
+import 'coordinated_announcement_service.dart';
 import 'haptic_feedback_service.dart';
 
 /// Combines TTS + haptics while honoring `PreferencesService` flags and
@@ -59,13 +61,24 @@ class DefaultProximityAlertFeedbackService
 
     if (prefs.audioAlertsEnabled) {
       final locale = prefs.voiceLocale ?? prefs.preferredLanguage;
-      await announcementService.speak(
-        message,
-        interrupt:
-            item.proximityHint == ProximityLevel.near &&
-            !prefs.sensoryFriendlyMode,
-        locale: locale,
-      );
+      final interrupt =
+          item.proximityHint == ProximityLevel.near &&
+          !prefs.sensoryFriendlyMode;
+      final ann = announcementService;
+      if (ann is CoordinatedAnnouncementService) {
+        await ann.speakWithPriority(
+          message,
+          priority: SpeechPriority.automatic,
+          interrupt: interrupt,
+          locale: locale,
+        );
+      } else {
+        await ann.speak(
+          message,
+          interrupt: interrupt,
+          locale: locale,
+        );
+      }
     }
 
     if (prefs.hapticAlertsEnabled) {

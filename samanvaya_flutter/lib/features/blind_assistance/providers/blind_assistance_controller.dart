@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:samanvaya/core/services/preferences_service.dart';
+import 'package:samanvaya/core/services/speech_coordinator.dart';
 
 import '../models/blind_assistance_models.dart';
 import '../services/announcement_service.dart';
 import '../services/camera_service.dart';
+import '../services/coordinated_announcement_service.dart';
 import '../services/haptic_feedback_service.dart';
 import '../services/native_announcement_service.dart';
 import '../services/native_camera_service.dart';
@@ -33,10 +35,17 @@ class BlindAssistanceController extends ChangeNotifier {
 
   /// Creates a ready-to-run demo controller using clearly labeled mocks and
   /// built-in Flutter haptic feedback (no external plugins required).
+  ///
+  /// When [speechCoordinator] is provided, all speech routes through the shared
+  /// coordinator under [SpeechOwner.blindAssistance] instead of creating a
+  /// separate announcement engine.
   factory BlindAssistanceController.mock({
     PreferencesService? preferencesService,
+    SpeechCoordinator? speechCoordinator,
   }) {
-    final announcements = MockAnnouncementService();
+    final AnnouncementService announcements = speechCoordinator != null
+        ? CoordinatedAnnouncementService(coordinator: speechCoordinator)
+        : MockAnnouncementService();
     const haptics = FlutterHapticFeedbackService();
     return BlindAssistanceController(
       cameraService: MockCameraService(),
@@ -54,13 +63,18 @@ class BlindAssistanceController extends ChangeNotifier {
     );
   }
 
-  /// Creates a native Android/iOS controller wiring real camera, TTS, ML Kit
-  /// OCR, TFLite object detection, and built-in Flutter haptics.
+  /// Creates a native Android/iOS controller wiring real camera, ML Kit OCR,
+  /// TFLite object detection, built-in Flutter haptics, and (when provided)
+  /// Samanvaya's shared [speechCoordinator] — **zero** duplicate `FlutterTts`
+  /// instances in integrated builds.
   factory BlindAssistanceController.native({
     PreferencesService? preferencesService,
+    SpeechCoordinator? speechCoordinator,
   }) {
     final camera = NativeCameraService();
-    final announcements = NativeAnnouncementService();
+    final AnnouncementService announcements = speechCoordinator != null
+        ? CoordinatedAnnouncementService(coordinator: speechCoordinator)
+        : NativeAnnouncementService();
     const haptics = FlutterHapticFeedbackService();
     return BlindAssistanceController(
       cameraService: camera,
@@ -79,13 +93,17 @@ class BlindAssistanceController extends ChangeNotifier {
   }
 
   /// Creates a hybrid web/Chrome preview controller using **real camera**
-  /// (`camera_web`) and **real TTS** (`flutter_tts`), while honestly keeping
-  /// OCR and object detection on labeled simulated mocks (native-only ML).
+  /// (`camera_web`) and shared [speechCoordinator] (or isolated standalone
+  /// `flutter_tts` when null), while honestly keeping OCR and object detection
+  /// on labeled simulated mocks (native-only ML).
   factory BlindAssistanceController.webHybrid({
     PreferencesService? preferencesService,
+    SpeechCoordinator? speechCoordinator,
   }) {
     final camera = NativeCameraService();
-    final announcements = NativeAnnouncementService();
+    final AnnouncementService announcements = speechCoordinator != null
+        ? CoordinatedAnnouncementService(coordinator: speechCoordinator)
+        : NativeAnnouncementService();
     const haptics = FlutterHapticFeedbackService();
     return BlindAssistanceController(
       cameraService: camera,
@@ -375,21 +393,22 @@ class BlindAssistanceController extends ChangeNotifier {
       );
       return;
     }
-    if (!_state.audioAlertsEnabled) {
-      _update(
-        _state.copyWith(
-          statusMessage: 'Audio alerts are muted in preferences.',
-        ),
-      );
-      return;
-    }
-    await announcementService.speak(
+    // User-triggered Repeat Alert uses `SpeechPriority.explicit`, which per
+    // `SpeechCoordinator` rules is never gated by `audioAlertsEnabled`.
+    final outcome = await _speakText(
       text,
+      priority: SpeechPriority.explicit,
       interrupt: true,
-      locale: _state.preferredLocale,
     );
     await hapticFeedbackService.trigger(HapticPattern.light);
-    _update(_state.copyWith(statusMessage: 'Repeated last announcement.'));
+    _update(
+      _state.copyWith(
+        statusMessage: _statusForOutcome(
+          outcome,
+          completedMessage: 'Repeated last announcement.',
+        ),
+      ),
+    );
   }
 
   Future<void> readOcrResultAloud() async {
@@ -401,23 +420,61 @@ class BlindAssistanceController extends ChangeNotifier {
     final spoken = ocr.isSimulated
         ? 'Demo text: ${ocr.fullText}'
         : ocr.fullText;
-    if (_state.audioAlertsEnabled) {
-      await announcementService.speak(
-        spoken,
-        interrupt: true,
-        locale: _state.preferredLocale,
-      );
-    }
+    // User-triggered "Read Aloud" uses `SpeechPriority.explicit` (preempts
+    // automatic alerts and is never gated by `audioAlertsEnabled`).
+    final outcome = await _speakText(
+      spoken,
+      priority: SpeechPriority.explicit,
+      interrupt: true,
+    );
     await hapticFeedbackService.trigger(HapticPattern.light);
     _update(
       _state.copyWith(
         lastSpokenText: spoken,
-        statusMessage: _state.audioAlertsEnabled
-            ? 'Reading recognized text.'
-            : 'Audio alerts muted; text shown on screen.',
+        statusMessage: _statusForOutcome(
+          outcome,
+          completedMessage: 'Reading recognized text.',
+        ),
       ),
     );
   }
+
+  Future<SpeechOutcome> _speakText(
+    String text, {
+    required SpeechPriority priority,
+    bool interrupt = false,
+  }) async {
+    final ann = announcementService;
+    if (ann is CoordinatedAnnouncementService) {
+      return ann.speakWithPriority(
+        text,
+        priority: priority,
+        interrupt: interrupt,
+        locale: _state.preferredLocale,
+      );
+    }
+    await ann.speak(
+      text,
+      interrupt: interrupt,
+      locale: _state.preferredLocale,
+    );
+    return SpeechOutcome.completed;
+  }
+
+  String _statusForOutcome(
+    SpeechOutcome outcome, {
+    required String completedMessage,
+  }) => switch (outcome) {
+    SpeechOutcome.completed => completedMessage,
+    SpeechOutcome.skippedBusy =>
+      'Speech skipped because higher-priority audio is playing.',
+    SpeechOutcome.skippedInactiveModule =>
+      'Speech skipped because Blind Assistance is not the active module.',
+    SpeechOutcome.skippedEmpty => 'No text available to speak.',
+    SpeechOutcome.cancelled => 'Speech was cancelled or interrupted.',
+    SpeechOutcome.unavailable =>
+      'Text-to-speech is unavailable; results remain shown on screen.',
+  };
 
   Future<void> stopSpeech() => announcementService.stop();
 
@@ -538,18 +595,18 @@ class BlindAssistanceController extends ChangeNotifier {
     );
     String? lastSpoken = _state.lastSpokenText;
     VisualAlertBanner? banner;
+    SpeechOutcome? speechOutcome;
 
     if (!result.isEmpty) {
       final prefix = result.isSimulated ? 'Demo text: ' : '';
       final message = '$prefix${result.fullText}';
       lastSpoken = message;
-      if (_state.audioAlertsEnabled) {
-        await announcementService.speak(
-          message,
-          interrupt: true,
-          locale: _state.preferredLocale,
-        );
-      }
+      // Triggered by the user's explicit "Read Text (OCR)" tap -> explicit.
+      speechOutcome = await _speakText(
+        message,
+        priority: SpeechPriority.explicit,
+        interrupt: true,
+      );
       if (_state.hapticAlertsEnabled) {
         await hapticFeedbackService.trigger(HapticPattern.light);
       }
@@ -574,6 +631,14 @@ class BlindAssistanceController extends ChangeNotifier {
         lastSpokenText: lastSpoken,
         statusMessage: result.isEmpty
             ? 'No readable text found in frame.'
+            : (speechOutcome != null &&
+                  speechOutcome != SpeechOutcome.completed)
+            ? _statusForOutcome(
+                speechOutcome,
+                completedMessage: result.isSimulated
+                    ? 'Simulated OCR text ready.'
+                    : 'Text recognized and kept in memory only.',
+              )
             : (result.isSimulated
                   ? 'Simulated OCR text ready.'
                   : 'Text recognized and kept in memory only.'),
@@ -629,6 +694,10 @@ class BlindAssistanceController extends ChangeNotifier {
       unawaited(ocrService.dispose());
       final ann = announcementService;
       if (ann is MockAnnouncementService) {
+        ann.dispose();
+      } else if (ann is CoordinatedAnnouncementService) {
+        // Releases only the local notifier; NEVER disposes the shared
+        // SpeechCoordinator owned by AppDependencies.
         ann.dispose();
       } else if (ann is NativeAnnouncementService) {
         unawaited(ann.dispose());

@@ -10,6 +10,7 @@ export 'screens/blind_assistance_screen.dart';
 export 'services/announcement_service.dart';
 export 'services/camera_frame_preprocessor.dart';
 export 'services/camera_service.dart';
+export 'services/coordinated_announcement_service.dart';
 export 'services/detection_tensor_decoder.dart';
 export 'services/haptic_feedback_service.dart';
 export 'services/native_announcement_service.dart';

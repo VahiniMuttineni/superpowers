@@ -1,6 +1,8 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:samanvaya/core/services/app_shell_contract.dart';
 import 'package:samanvaya/core/services/preferences_service.dart';
+import 'package:samanvaya/core/services/speech_coordinator.dart';
 
 import '../models/blind_assistance_models.dart';
 import '../providers/blind_assistance_controller.dart';
@@ -12,18 +14,22 @@ import '../widgets/status_banner.dart';
 /// Entry screen for **Member 2 — Blind & Visual Assistance**
 /// (Route contract: `/blind-assistance`).
 ///
-/// Works immediately with mocks when constructed with no arguments, and accepts
-/// an injected [controller] or Member 1's [preferencesService] for integration.
+/// When hosted inside Member 1's [AppDependenciesScope], automatically resolves
+/// the shared [SpeechCoordinator] and [PreferencesService] (never instantiating
+/// a duplicate `FlutterTts`). Also accepts an explicit [controller],
+/// [preferencesService], or [speechCoordinator] for DI/tests.
 class BlindAssistanceScreen extends StatefulWidget {
   const BlindAssistanceScreen({
     super.key,
     this.controller,
     this.preferencesService,
+    this.speechCoordinator,
     this.showPreviewStateMenu = true,
   });
 
   final BlindAssistanceController? controller;
   final PreferencesService? preferencesService;
+  final SpeechCoordinator? speechCoordinator;
   final bool showPreviewStateMenu;
 
   @override
@@ -34,17 +40,33 @@ class _BlindAssistanceScreenState extends State<BlindAssistanceScreen>
     with WidgetsBindingObserver {
   late final BlindAssistanceController _controller;
   late final bool _ownsController;
+  bool _controllerReady = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_controllerReady) return;
+    _controllerReady = true;
+
     if (widget.controller != null) {
       _controller = widget.controller!;
       _ownsController = false;
     } else {
+      final scope = context
+          .dependOnInheritedWidgetOfExactType<AppDependenciesScope>();
+      final sharedPrefs =
+          widget.preferencesService ?? scope?.dependencies.preferencesService;
+      final sharedSpeech =
+          widget.speechCoordinator ?? scope?.dependencies.speechCoordinator;
       _controller = BlindAssistanceController.mock(
-        preferencesService: widget.preferencesService,
+        preferencesService: sharedPrefs,
+        speechCoordinator: sharedSpeech,
       );
       _ownsController = true;
     }
@@ -53,13 +75,15 @@ class _BlindAssistanceScreenState extends State<BlindAssistanceScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _controller.handleAppLifecycleState(state);
+    if (_controllerReady) {
+      _controller.handleAppLifecycleState(state);
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    if (_ownsController) {
+    if (_controllerReady && _ownsController) {
       _controller.dispose();
     }
     super.dispose();
