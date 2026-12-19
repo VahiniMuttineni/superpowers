@@ -31,11 +31,21 @@ Rules:
 
 ## 3. Developing Independently with Mocks (No DB or Cloud Required)
 
-Member 1's shared mock services are **implemented and in-memory** (data resets on app restart). Real Serverpod-backed mode is **not** implemented yet — passing `AppConfig(useMockServices: false)` (or `--dart-define=USE_MOCK_SERVICES=false`) throws `UnimplementedError` instead of silently falling back to mocks.
+Member 1's shared mock services are **implemented and in-memory** (data resets on app restart). Serverpod RPC endpoints (`client.userPreferences`, `client.quickPhrase`) and real Serverpod-backed Flutter adapters (`ServerpodPreferencesService`, `ServerpodQuickPhraseService`, `ServerpodAccessibilityProfileService`) are **implemented** (Stages 5.4 & 5.5).
+
+- **Default (mock mode):** `USE_MOCK_SERVICES=true` (or `AppConfig()` default) wires in-memory mocks so teammates can develop without a running server or PostgreSQL.
+- **Real backend mode:** `--dart-define=USE_MOCK_SERVICES=false` (or `AppConfig(useMockServices: false)`) wires the real Serverpod-backed adapters reusing `client` from `lib/client.dart` (requires `initializeClient()` first, or passing `serverpodClient:` explicitly) and per-user isolated `SharedPreferencesAsync` caching via `LocalKeyValueStore`. Missing client throws `StateError`, and network/server errors never silently fall back to mocks.
+- **Auth & cache isolation:** Listeners on `client.auth.authInfoListenable` clear previous in-memory state immediately on logout or user switch, discard stale in-flight async responses via a monotonic `_sessionEpoch` across all three adapters (including `A -> B -> A` switches), and namespace cache keys per `authUserId` (`samanvaya.prefs.user.<uuid>.v1`, `samanvaya.quick_phrases.user.<uuid>.v1`, `samanvaya.profile.user.<uuid>.v1`) vs guest keys. Guest preferences stay strictly separate from authenticated accounts and are **never** automatically transferred on sign-in. In-flight preference fetches/saves/resets use `_editRevision` so newer local edits are never overwritten. Authenticated quick-phrase mutations fail honestly when offline (no offline mutation queue yet). Only non-sensitive accessibility data is cached — never passwords, tokens, or precise location history.
 
 ```dart
-final deps = await AppDependencies.initializeForBootstrap(); // default mock mode
-addTearDown(deps.dispose); // releases ValueNotifiers in tests
+// Mock mode (default during parallel development):
+final deps = await AppDependencies.initializeForBootstrap();
+addTearDown(deps.dispose); // releases ValueNotifiers & auth listeners
+
+// Real backend mode (after initializeClient() in main.dart):
+final realDeps = await AppDependencies.initializeForBootstrap(
+  config: const AppConfig(useMockServices: false),
+);
 
 AppDependenciesScope(
   dependencies: deps,
@@ -108,10 +118,54 @@ Shared native plugins installed by Member 1 (`samanvaya_flutter/pubspec.yaml`):
 - Distinguish **denied** (show retry prompt) from **permanently denied** (offer guidance to OS settings + fallback to Demo/Mock mode).
 - Keep all UI accessible with clear status banners when hardware or permissions are unavailable.
 
-### TTS Coordination Rules (Members 2 & 3)
-- Both `AnnouncementService` (Member 2) and `CommunicationTtsService` (Member 3) share `flutter_tts`.
-- Stop/cancel active speech when switching feature screens (`stop()` in `dispose()`).
-- Use `interrupt: true` only for urgent obstacle/proximity alerts; honor `PreferencesService.audioAlertsEnabled` and `voiceLocale ?? preferredLanguage` (default `'en'`).
+### TTS Coordination Rules (Members 2, 3 & 4 — Stage 5.5.1)
+All speech output across Samanvaya shares the single **`SpeechCoordinator`** instance exposed on `AppDependenciesScope.of(context).speechCoordinator` (never instantiate `FlutterTts()` directly in feature modules):
+- **Member 2 (`AnnouncementService` — automatic obstacle/person/OCR alerts):**
+  ```dart
+  if (!prefs.state.value.current.audioAlertsEnabled) return;
+  await speech?.speak(
+    SpeechRequest(
+      owner: SpeechOwner.blindAssistance,
+      text: message,
+      priority: SpeechPriority.automatic,
+      interrupt: isUrgentObstacle,
+      locale: prefs.state.value.current.voiceLocale ??
+          prefs.state.value.current.preferredLanguage,
+    ),
+  );
+  // In screen/controller dispose():
+  await speech?.stopForOwner(SpeechOwner.blindAssistance);
+  ```
+- **Member 3 (`CommunicationTtsService` — explicit sign-to-speech & typed output):**
+  ```dart
+  await speech?.speak(
+    SpeechRequest(
+      owner: SpeechOwner.signCommunication,
+      text: message,
+      priority: SpeechPriority.explicit, // preempts automatic alerts
+      locale: prefs.state.value.current.voiceLocale ??
+          prefs.state.value.current.preferredLanguage,
+    ),
+  );
+  // In screen/controller dispose():
+  await speech?.stopForOwner(SpeechOwner.signCommunication);
+  ```
+- **Member 4 (AAC quick-phrase board — explicit user speech, NEVER gated by `audioAlertsEnabled`):**
+  ```dart
+  // Always speak explicit AAC phrases even when audioAlertsEnabled is false!
+  await speech?.speak(
+    SpeechRequest(
+      owner: SpeechOwner.aacCommunication,
+      text: phrase.phraseText,
+      priority: SpeechPriority.explicit,
+      locale: phrase.locale,
+    ),
+  );
+  // In navigation shell on tab/route change:
+  await speech?.onActiveModuleChanged(nextSpeechOwnerOrNull);
+  ```
+- **Rules:** Use `SpeechPriority.explicit` only for direct user-initiated speech; use `SpeechPriority.automatic` for background alerts. Automatic announcements never interrupt explicit speech (`SpeechOutcome.skippedBusy`). Stop active speech on screen exit with `stopForOwner(...)`, and notify `onActiveModuleChanged(...)` when switching navigation modules — once called, delayed automatic announcements from inactive modules return `SpeechOutcome.skippedInactiveModule` (`SpeechOwner.system` and direct `explicit` speech remain allowed). Active speech text is ephemeral in memory only and is never persisted or logged.
+- **Native callback limitation (`flutter_tts 4.2.5`):** Platform callbacks (`speak.onStart`, `speak.onComplete`, `speak.onCancel`, `speak.onError`) carry **no utterance ID**. Calling `stop()` before replacement utterances and guarding with monotonic tokens blocks stale callbacks arriving during preemption, stopping, setup, and disposal; however, a severely delayed native callback fired *after* a replacement `engine.speak()` has already started cannot be distinguished from the replacement utterance in Dart. Verify real callback timing on physical Android/iOS devices during integration.
 
 ### 3D Sign-Language Avatar Rendering, Security & Licensing (Stage 5.3.2 — Member 3)
 

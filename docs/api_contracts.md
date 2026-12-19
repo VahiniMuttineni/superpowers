@@ -1,8 +1,8 @@
 # API & Service Contracts — Samanvaya
 
-> **Status:** Stage 5.2 Shared Core Interfaces & Mocks Implemented (branch: `integration`).
+> **Status:** Stage 5.5.1 Shared TTS Playback Coordinator Complete (branch: `integration`).
 >
-> Member 1's shared Flutter interfaces, in-memory mocks, and DI container are implemented in `samanvaya_flutter/lib/core/`. Serverpod backend endpoints (`UserPreferencesEndpoint`, `QuickPhraseEndpoint`) and feature modules are **not** implemented yet. Requesting `AppConfig(useMockServices: false)` throws `UnimplementedError` instead of silently falling back to mocks.
+> Member 1's shared Flutter interfaces/mocks, Serverpod database models/migrations (`20261219100158768-preferences-and-quick-phrases`), authenticated Serverpod RPC endpoints (`UserPreferencesEndpoint`, `QuickPhraseEndpoint`), and real Serverpod-backed Flutter service adapters (`ServerpodPreferencesService`, `ServerpodQuickPhraseService`, `ServerpodAccessibilityProfileService` backed by `LocalKeyValueStore` / `SharedPreferencesAsync`) are implemented. `AppConfig(useMockServices: false)` (or `--dart-define=USE_MOCK_SERVICES=false`) wires the real adapters without silently falling back to mocks. `main.dart` wiring to Member 4's `SamanvayaHomeShell` remains pending.
 
 ## 1. Contract Classification Legend
 
@@ -35,14 +35,16 @@ Existing DTO: `Greeting` (`samanvaya_server/lib/src/greetings/greeting.spy.yaml`
 - **Validation / errors:** Handled by `serverpod_auth_core`; returns auth error when unauthenticated.
 - **Offline behavior:** Display cached profile name/email (or "Guest") when offline.
 - **Mock:** `MockAccessibilityProfileService` returns a guest or sample local profile.
+- **Serverpod-backed adapter (Stage 5.5):** `ServerpodAccessibilityProfileService` (`samanvaya_flutter/lib/core/services/serverpod_accessibility_profile_service.dart`) returns `UserDisplayProfile.guest` when signed out, fetches `client.modules.serverpod_auth_core.userProfileInfo.get()` when signed in, caches only non-sensitive display metadata per `authUserId`, keeps `canEditProfile() == false`, and rethrows on fetch error if no cache exists for that user (never silently substitutes mock or guest data).
 
-### 3.2 `UserPreferencesEndpoint` (Serverpod RPC — Planned)
+### 3.2 `UserPreferencesEndpoint` (Serverpod RPC — **Implemented**)
+- **Status:** Implemented & verified with DB-backed integration tests (Stage 5.4)
 - **Kind:** Serverpod RPC (`samanvaya_server/lib/src/preferences/user_preferences_endpoint.dart`)
 - **Owner:** Member 1 | **Consumers:** `PreferencesService` (shared across Members 2, 3, 4)
 - **Auth:** `requireLogin => true`; `authUserId` always derived from `session.authenticated?.authUserId`.
 - **Methods:**
   ```dart
-  Future<UserPreferences?> getMyPreferences(Session session)
+  Future<UserPreferences> getMyPreferences(Session session)
   Future<UserPreferencesSaveResult> saveMyPreferences(
     Session session,
     UserPreferencesInput input,
@@ -53,15 +55,18 @@ Existing DTO: `Greeting` (`samanvaya_server/lib/src/greetings/greeting.spy.yaml`
     int? expectedVersion,
   )
   ```
-- **Input / Output models:**
+- **Input / Output / Exception models (`.spy.yaml` DTOs, no schema change):**
   - `UserPreferencesInput`: `preferredLanguage`, `voiceLocale?`, `textScale`, `highContrast`, `reduceMotion`, `sensoryFriendlyMode`, `simplifiedLayout`, `captionsEnabled`, `audioAlertsEnabled`, `hapticAlertsEnabled`, `visualAlertsEnabled`.
   - `UserPreferencesSaveResult`: `conflict: bool`, `preferences: UserPreferences` (saved row on success; latest server row on conflict).
-- **Validation:** BCP-47 tags (max 16 chars), `textScale` finite in `[0.8, 2.0]`, booleans.
-- **Concurrency / error handling:** Create expects `expectedVersion == null` (`version = 1`). Update checks `expectedVersion == current.version` atomically and increments `version + 1`. Stale `expectedVersion` returns `conflict: true` with current server row — **never silently overwrites unsynced local edits**. Invalid inputs throw serializable validation exception.
-- **Permissions / offline:** No device permissions. Offline calls defer to local cache inside `PreferencesService`.
+  - `UserPreferencesValidationException(field, message)` (distinct name to avoid colliding with Flutter's `PreferencesValidationException`).
+- **Concurrency:** `getMyPreferences` uses atomic `INSERT ... ON CONFLICT ("authUserId") DO NOTHING` inside a transaction to initialize defaults at `version = 1`. `saveMyPreferences` uses `LockMode.forUpdate`; matching `expectedVersion` increments `version + 1`, while stale/null versions against an existing row (or concurrent first-time insert race) return `conflict: true` with the latest server row without overwriting.
+- **Validation:** BCP-47 tags (max 16 chars; blank `voiceLocale` normalized to `null`), `textScale` finite in `[0.8, 2.0]` (non-finite doubles also rejected by JSON serialization).
+- **Permissions / offline:** No device permissions. Offline calls continue using `PreferencesService` local state.
 - **Mock:** In-memory `MockPreferencesService`.
+- **Serverpod-backed adapter (Stage 5.5):** `ServerpodPreferencesService` (`samanvaya_flutter/lib/core/services/serverpod_preferences_service.dart`) connects to `getMyPreferences`, `saveMyPreferences`, and `resetMyPreferences` via `UserPreferencesGateway`, caches per user (`samanvaya.prefs.user.<authUserId>.v1`) vs guest (`samanvaya.prefs.guest.v1`) via `LocalKeyValueStore` (`SharedPreferencesAsync`), keeps guest preferences **strictly separate** from authenticated accounts (never auto-transfers guest edits on sign-in), preserves `isDirty` across network errors, conflicts, and newer local edits made while a sync/reset request is in flight (`_editRevision`), discards stale async responses after auth switches (`_sessionEpoch`), supports `resolveConflict(keepLocal: ...)`, and maps `UserPreferencesValidationException` to `PreferencesValidationException`.
 
-### 3.3 `QuickPhraseEndpoint` (Serverpod RPC — Planned)
+### 3.3 `QuickPhraseEndpoint` (Serverpod RPC — **Implemented**)
+- **Status:** Implemented & verified with DB-backed integration tests (Stage 5.4)
 - **Kind:** Serverpod RPC (`samanvaya_server/lib/src/quick_phrases/quick_phrase_endpoint.dart`)
 - **Owner:** Member 1 | **Consumers:** Member 4 (`QuickPhraseService`)
 - **Auth:** `requireLogin => true`; strictly scoped to `session.authenticated?.authUserId`.
@@ -72,13 +77,14 @@ Existing DTO: `Greeting` (`samanvaya_server/lib/src/greetings/greeting.spy.yaml`
   Future<QuickPhrase> updatePhrase(Session session, int id, QuickPhraseInput input)
   Future<void> deletePhrase(Session session, int id)
   ```
-- **Input / Output models:**
+- **Input / Output / Exception models (`.spy.yaml` DTOs, no schema change):**
   - `QuickPhraseInput`: `label` (`1..60`), `phraseText` (`1..300`), `category` (`1..32`, default `'general'`), `locale` (BCP-47 max 16, default `'en'`), `sortOrder` (`>= 0`), `isFavorite` (`bool`).
   - `QuickPhrase`: includes server-assigned `id`, `authUserId`, `createdAt`, `updatedAt`.
+  - Exceptions: `QuickPhraseApiValidationException(field, message)`, `QuickPhraseApiNotFoundException(id)`, `QuickPhraseApiLimitException(maxCount)` (distinct names to avoid colliding with Flutter's `QuickPhrase*Exception`).
 - **Ordering:** `isFavorite DESC`, `sortOrder ASC`, `id ASC`.
-- **Validation / errors:** Enforces lengths, locale regex, `sortOrder >= 0`, proposed cap `100` phrases/user, and row ownership on update/delete (throws typed not-found/unauthorized/validation exception).
-- **Permissions / offline:** No device permissions. Offline/guest reads default starter phrases + local edits via `QuickPhraseService`.
-- **Mock:** `MockQuickPhraseService` seeded with starter English AAC phrases.
+- **Validation / concurrency:** Enforces lengths, category slug, BCP-47 locale, `sortOrder >= 0`, ownership on update/delete (throws `QuickPhraseApiNotFoundException` without revealing cross-user existence), and a **concurrency-safe 100-phrase cap** serialized per user via `pg_advisory_xact_lock(hashtextextended(@lockKey, 0))`.
+- **Mock:** In-memory `MockQuickPhraseService`.
+- **Serverpod-backed adapter (Stage 5.5):** `ServerpodQuickPhraseService` (`samanvaya_flutter/lib/core/services/serverpod_quick_phrase_service.dart`) connects to `listMyPhrases`, `createPhrase`, `updatePhrase`, and `deletePhrase` via `QuickPhraseGateway`, enforces canonical ordering and category merging, caches per user (`samanvaya.quick_phrases.user.<authUserId>.v1`) vs guest (`samanvaya.quick_phrases.guest.v1`), maps `QuickPhraseApi*Exception` to `QuickPhrase*Exception`, marks `isSynced: true` only after server confirmation, discards stale async responses across auth switches (`_sessionEpoch`), and rethrows network errors without falsely reporting sync success or queuing offline mutations.
 
 ### 3.4 Shared `PreferencesService` & DI Contract (Implemented — Local Dart Interface)
 - **Kind:** Local Dart interface (`samanvaya_flutter/lib/core/services/preferences_service.dart`)
@@ -103,10 +109,38 @@ Existing DTO: `Greeting` (`samanvaya_server/lib/src/greetings/greeting.spy.yaml`
 - **Mock (implemented):** `MockPreferencesService` is **in-memory only** (does not persist across restarts) and exposes `simulateOffline` and `simulateRemoteServerUpdate(...)` for tests.
 - **DI & shell contract (implemented):**
   - `AppConfig` (`lib/core/config/app_config.dart`) — defaults `useMockServices: true`, `defaultLocale: 'en'`.
-  - `AppDependencies` (`lib/core/config/app_dependencies.dart`) — holds `preferencesService`, `quickPhraseService`, `accessibilityProfileService`, `isMockMode`, `AppDependencies.mock(...)`, `initializeForBootstrap(...)`, and `dispose()`. **Real backend mode is not implemented yet;** `useMockServices: false` throws `UnimplementedError`.
+  - `AppDependencies` (`lib/core/config/app_dependencies.dart`) — holds `preferencesService`, `quickPhraseService`, `accessibilityProfileService`, `isMockMode`, `AppDependencies.mock(...)`, `AppDependencies.serverpod(...)`, `initializeForBootstrap({config, serverpodClient, keyValueStore})`, and `dispose()`. When `useMockServices: false`, requires an initialized Serverpod `Client` (passed in or initialized via `initializeClient()` in `lib/client.dart`) and wires real Serverpod-backed adapters without silently falling back to mocks.
+  - `LocalKeyValueStore` (`lib/core/services/local_key_value_store.dart`) — `SharedPreferencesKeyValueStore` (`SharedPreferencesAsync`) and `InMemoryKeyValueStore` for deterministic tests. Never stores passwords, auth tokens, or precise location history.
   - `AppShellBuilder` & `AppDependenciesScope` (`lib/core/services/app_shell_contract.dart`) — bootstrap integration contract for Member 4's application shell.
 
 > Note: `QuickPhraseService` (`lib/core/services/quick_phrase_service.dart`, with `dispose()`) and `AccessibilityProfileService` (`lib/core/services/accessibility_profile_service.dart`) are also implemented with in-memory mocks (`MockQuickPhraseService`, `MockAccessibilityProfileService`).
+
+### 3.5 Shared `SpeechCoordinator` (Stage 5.5.1 — Local Dart Interface)
+- **Kind:** Local Dart interface (`samanvaya_flutter/lib/core/services/speech_coordinator.dart`)
+- **Owner:** Member 1 | **Consumers:** Member 2 (`blindAssistance`), Member 3 (`signCommunication`), Member 4 (`aacCommunication`, `environmental`)
+- **Implementations:**
+  - `FlutterTtsSpeechCoordinator` (`lib/core/services/flutter_tts_speech_coordinator.dart`) — single shared lazily initialized `FlutterTts` engine serialized via an internal async queue (`awaitSpeakCompletion(false)` to prevent stop deadlocks), module-switch automatic-announcement gating (`skippedInactiveModule`), stale-callback immunity during preemption/stop/setup/dispose, ephemeral non-logged `activeText`, and graceful platform/locale failures. *(Upstream limitation: `flutter_tts 4.2.5` callbacks carry no utterance ID, so a severely delayed native callback arriving after a replacement `engine.speak()` starts cannot be distinguished from the replacement utterance in Dart.)*
+  - `MockSpeechCoordinator` (`lib/core/services/mock_speech_coordinator.dart`) — deterministic in-memory mock mirroring priority, preemption, ownership, module-switch gating, and unavailable rules.
+- **Exact contract:**
+  ```dart
+  enum SpeechOwner { blindAssistance, signCommunication, aacCommunication, environmental, system }
+  enum SpeechPriority { automatic, explicit }
+  enum SpeechOutcome { completed, skippedBusy, skippedInactiveModule, skippedEmpty, cancelled, unavailable }
+
+  abstract interface class SpeechCoordinator {
+    ValueListenable<SpeechPlaybackState> get state;
+    Future<SpeechOutcome> speak(SpeechRequest request);
+    Future<void> stopForOwner(SpeechOwner owner);
+    Future<void> stopAll();
+    Future<void> onActiveModuleChanged(SpeechOwner? activeOwner);
+    void dispose();
+  }
+  ```
+- **Priority & alert rules:**
+  - `explicit` speech (AAC quick phrases, typed speech, user "Read aloud") preempts active `automatic` speech and earlier `explicit` speech, and is **never** gated by `audioAlertsEnabled`.
+  - `automatic` announcements **never** interrupt active `explicit` speech (`SpeechOutcome.skippedBusy`); callers check `PreferencesService.state.value.current.audioAlertsEnabled` before submitting `automatic` requests.
+  - `automatic` speech preempts another `automatic` utterance only when `interrupt: true`.
+- **Lifecycle:** Exposed via `AppDependencies.speechCoordinator` (optional on base `const AppDependencies(...)` for compatibility; always populated by `mock()`, `serverpod()`, and `initializeForBootstrap()`). Always disposed by `AppDependencies.dispose()`.
 
 ---
 

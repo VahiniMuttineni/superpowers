@@ -14,6 +14,16 @@ import 'dart:async' as _ida;
 import 'package:http/http.dart' as _i85jenna;
 import 'package:samanvaya_client/src/protocol/greetings/greeting.dart'
     as _idxzvkcb;
+import 'package:samanvaya_client/src/protocol/preferences/user_preferences.dart'
+    as _ij43xkz9;
+import 'package:samanvaya_client/src/protocol/preferences/user_preferences_input.dart'
+    as _ivm9yccd;
+import 'package:samanvaya_client/src/protocol/preferences/user_preferences_save_result.dart'
+    as _ic6r0wp2;
+import 'package:samanvaya_client/src/protocol/quick_phrases/quick_phrase.dart'
+    as _igtkzr7e;
+import 'package:samanvaya_client/src/protocol/quick_phrases/quick_phrase_input.dart'
+    as _ib4v9scy;
 import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart'
     as _iacc;
 import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
@@ -370,6 +380,121 @@ class EndpointGreeting extends _isc.EndpointRef {
       );
 }
 
+/// Authenticated RPC endpoint for per-user accessibility, sensory-friendly,
+/// language, and alert delivery preferences.
+///
+/// Uses server-derived identity (`session.authenticated?.authUserId`) and
+/// server-authoritative `version` optimistic concurrency.
+/// {@category Endpoint}
+class EndpointUserPreferences extends _isc.EndpointRef {
+  EndpointUserPreferences(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'userPreferences';
+
+  /// Returns the authenticated user's preferences row, creating a default row
+  /// atomically (concurrency-safe) if one does not exist yet.
+  _ida.Future<_ij43xkz9.UserPreferences> getMyPreferences() =>
+      caller.callServerEndpoint<_ij43xkz9.UserPreferences>(
+        'userPreferences',
+        'getMyPreferences',
+        {},
+      );
+
+  /// Validates and saves [input] using optimistic concurrency on
+  /// [expectedVersion].
+  ///
+  /// - When no row exists and [expectedVersion] is `null`: inserts at
+  ///   `version = 1` and returns `conflict: false`.
+  /// - When no row exists and [expectedVersion] is non-null: initializes the
+  ///   default row at `version = 1` and returns `conflict: true` without
+  ///   overwriting.
+  /// - When a row exists and [expectedVersion] matches `current.version`:
+  ///   atomically updates and increments `version`, returning `conflict: false`.
+  /// - When a row exists and [expectedVersion] is `null` or stale: leaves the
+  ///   server row untouched and returns `conflict: true` with the latest row.
+  _ida.Future<_ic6r0wp2.UserPreferencesSaveResult> saveMyPreferences(
+    _ivm9yccd.UserPreferencesInput input,
+    int? expectedVersion,
+  ) => caller.callServerEndpoint<_ic6r0wp2.UserPreferencesSaveResult>(
+    'userPreferences',
+    'saveMyPreferences',
+    {
+      'input': input,
+      'expectedVersion': expectedVersion,
+    },
+  );
+
+  /// Resets the authenticated user's preferences to accessible defaults using
+  /// the same optimistic-concurrency check as [saveMyPreferences].
+  _ida.Future<_ic6r0wp2.UserPreferencesSaveResult> resetMyPreferences(
+    int? expectedVersion,
+  ) => caller.callServerEndpoint<_ic6r0wp2.UserPreferencesSaveResult>(
+    'userPreferences',
+    'resetMyPreferences',
+    {'expectedVersion': expectedVersion},
+  );
+}
+
+/// Authenticated RPC endpoint for per-user saved AAC quick-communication
+/// phrases (`quick_phrase` table).
+///
+/// Enforces server-derived ownership, field validation matching Flutter's
+/// `QuickPhraseValidation`, canonical ordering, and a concurrency-safe limit of
+/// 100 saved phrases per user.
+/// {@category Endpoint}
+class EndpointQuickPhrase extends _isc.EndpointRef {
+  EndpointQuickPhrase(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'quickPhrase';
+
+  /// Lists the authenticated user's saved phrases, optionally filtered by
+  /// [category], ordered by `isFavorite DESC`, `sortOrder ASC`, `id ASC`.
+  _ida.Future<List<_igtkzr7e.QuickPhrase>> listMyPhrases({String? category}) =>
+      caller.callServerEndpoint<List<_igtkzr7e.QuickPhrase>>(
+        'quickPhrase',
+        'listMyPhrases',
+        {'category': category},
+      );
+
+  /// Creates a new quick phrase for the authenticated user, enforcing the
+  /// 100-phrase per-user limit atomically under a per-user advisory lock.
+  _ida.Future<_igtkzr7e.QuickPhrase> createPhrase(
+    _ib4v9scy.QuickPhraseInput input,
+  ) => caller.callServerEndpoint<_igtkzr7e.QuickPhrase>(
+    'quickPhrase',
+    'createPhrase',
+    {'input': input},
+  );
+
+  /// Updates an existing quick phrase owned by the authenticated user.
+  ///
+  /// Throws [QuickPhraseApiNotFoundException] when [id] does not exist or
+  /// belongs to another user (never reveals cross-user existence).
+  _ida.Future<_igtkzr7e.QuickPhrase> updatePhrase(
+    int id,
+    _ib4v9scy.QuickPhraseInput input,
+  ) => caller.callServerEndpoint<_igtkzr7e.QuickPhrase>(
+    'quickPhrase',
+    'updatePhrase',
+    {
+      'id': id,
+      'input': input,
+    },
+  );
+
+  /// Deletes a quick phrase owned by the authenticated user.
+  ///
+  /// Throws [QuickPhraseApiNotFoundException] when [id] does not exist or
+  /// belongs to another user.
+  _ida.Future<void> deletePhrase(int id) => caller.callServerEndpoint<void>(
+    'quickPhrase',
+    'deletePhrase',
+    {'id': id},
+  );
+}
+
 class Modules {
   Modules(Client client) : _client = client;
 
@@ -414,6 +539,12 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointGreeting greeting = EndpointGreeting(this);
 
+  late final EndpointUserPreferences userPreferences = EndpointUserPreferences(
+    this,
+  );
+
+  late final EndpointQuickPhrase quickPhrase = EndpointQuickPhrase(this);
+
   late final Modules modules = Modules(this);
 
   @override
@@ -421,6 +552,8 @@ class Client extends _isc.ServerpodClientShared {
     'emailIdp': emailIdp,
     'jwtRefresh': jwtRefresh,
     'greeting': greeting,
+    'userPreferences': userPreferences,
+    'quickPhrase': quickPhrase,
   };
 
   @override
