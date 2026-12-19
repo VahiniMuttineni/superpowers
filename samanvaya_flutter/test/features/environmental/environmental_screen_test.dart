@@ -340,7 +340,11 @@ void main() {
         expect(find.text('LATITUDE'), findsOneWidget);
         expect(find.text('LONGITUDE'), findsOneWidget);
         expect(
-          find.text('Interactive map & turn-by-turn routing not yet enabled'),
+          find.byKey(const Key('interactive_gps_flutter_map')),
+          findsOneWidget,
+        );
+        expect(
+          find.text('© OpenStreetMap contributors'),
           findsOneWidget,
         );
 

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 // Serverpod's Flutter packages still build on package:flutter/material.dart.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 
 import '../../../app/theme/accessibility_theme_extension.dart';
 import '../../../core/services/app_shell_contract.dart';
@@ -34,6 +35,7 @@ class EnvironmentalScreen extends StatefulWidget {
     this.showMockControls = true,
     this.useLiveServices = false,
     this.speechCoordinator,
+    this.mapTileProvider,
   });
 
   /// Optional external controller (primarily for tests or parent wiring).
@@ -48,6 +50,9 @@ class EnvironmentalScreen extends StatefulWidget {
 
   /// Optional external speech coordinator override (primarily for tests).
   final SpeechCoordinator? speechCoordinator;
+
+  /// Optional tile provider override forwarded to the interactive GPS map.
+  final TileProvider? mapTileProvider;
 
   @override
   State<EnvironmentalScreen> createState() => _EnvironmentalScreenState();
@@ -472,6 +477,7 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
           onReadStatusAloud: () => _readStatusAloud(state),
           onStopSpeech: _stopStatusSpeech,
           onRefresh: _controller.refresh,
+          mapTileProvider: widget.mapTileProvider,
         );
         final weatherCard = report != null
             ? WeatherSummaryCard(
