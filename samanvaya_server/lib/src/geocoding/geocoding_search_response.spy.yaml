@@ -1,0 +1,9 @@
+### Ephemeral geocoding search response (non-table DTO; never persisted).
+class: GeocodingSearchResponse
+fields:
+  ### Matching geocoding candidates.
+  places: List<GeocodingPlace>
+  ### Provider identifier.
+  provider: String
+  ### Mandatory attribution text required to be displayed with results.
+  attribution: String

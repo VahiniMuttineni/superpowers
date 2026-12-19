@@ -257,16 +257,23 @@ Shared packages installed (`samanvaya_flutter/pubspec.yaml`):
   - `samanvaya_server/pubspec.yaml`: `http: ^1.6.0`
 - **Secret setup (server-side only — never in Flutter or Git):**
   - Local dev: add `openRouteServiceApiKey: "<your-key>"` under `development:` in gitignored `samanvaya_server/config/passwords.yaml`.
-  - Serverpod Cloud: set `SERVERPOD_PASSWORD_openRouteServiceApiKey` in Serverpod Cloud secrets manually (do not commit).
-- **Files Member 4 may modify on `enhancement/member-4-interactive-gps`:**
-  - `samanvaya_flutter/lib/features/environmental/**`
-  - `samanvaya_flutter/test/features/environmental/**`
-  - *(Do NOT modify `lib/core/`, `lib/main.dart`, `samanvaya_server/`, `samanvaya_client/`, `pubspec.yaml`, Member 2, or Member 3 files without Member 1 approval.)*
-- **Required UX & policy safeguards for Member 4:**
-  - Display `© OpenStreetMap contributors` on the map and `route.attribution` next to route results.
+  - Serverpod Cloud: run `serverpod cloud password set openRouteServiceApiKey <value>` (which exposes `SERVERPOD_PASSWORD_openRouteServiceApiKey` → `session.passwords['openRouteServiceApiKey']`) — or set `SERVERPOD_PASSWORD_openRouteServiceApiKey` via the Serverpod Cloud Console environment secrets — then redeploy. Never commit the key.
+- **Live upstream hosts (HeiGIT migration completed):**
+  - Directions v2 GeoJSON: `https://api.heigit.org/openrouteservice/v2/directions/{profile}/geojson`
+  - Pelias Geocoding v1: `https://api.heigit.org/pelias/v1/search`
+- **Implemented GPS navigation feature files (`enhancement/member-4-interactive-gps`):**
+  - `samanvaya_flutter/lib/features/environmental/models/navigation_models.dart`
+  - `samanvaya_flutter/lib/features/environmental/services/navigation_position_stream.dart`
+  - `samanvaya_flutter/lib/features/environmental/providers/navigation_controller.dart`
+  - `samanvaya_flutter/lib/features/environmental/widgets/{interactive_location_map,navigation_search_panel,route_navigation_panel,gps_guidance_panel}.dart`
+  - `samanvaya_flutter/lib/features/environmental/screens/environmental_screen.dart`
+- **Required UX & policy safeguards:**
+  - Display `© OpenStreetMap contributors` on the map and `route.attribution` next to route and search results.
   - Send a descriptive custom `User-Agent` on native tile requests (note: browsers ignore custom `User-Agent` on Flutter Web).
-  - Never implement keystroke autocomplete against public Nominatim; invoke `DestinationSearchService.search` only on explicit submit.
+  - Never implement keystroke autocomplete against public Nominatim; live mode uses authenticated Serverpod Pelias (`geocoding.searchPlaces`).
   - Display `route.accessibilityNotice` clearly for `RoutingMode.wheelchair` — never claim routes are certified accessible or obstacle-free.
-  - Disclose transiently before routing that origin/destination coordinates are sent to OpenRouteService to calculate the route (never saved locally or in PostgreSQL).
-  - Prompt guests cleanly to sign in for live routes (`RoutingUnavailableError(reason: 'auth_required')`).
-  - Support high contrast, `textScale`, `reduceMotion`, accessible text step list, and explicit `SpeechCoordinator` read-aloud.
+  - Display the assistive-guidance disclaimer (not a replacement for mobility aids or professional assistance).
+  - Disclose transiently before routing that origin/destination coordinates are sent to HeiGIT OpenRouteService to calculate the route (never saved locally or in PostgreSQL).
+  - Prompt guests cleanly to sign in for live search & routes (`auth_required`).
+  - Support high contrast, `textScale`, `reduceMotion`, accessible text step list, and explicit `SpeechCoordinator` (`SpeechOwner.environmental`) read-aloud.
+  - **Quota limitation:** `PerUserRoutingRateLimiter` and the geocoding cache are in-memory per server process; multi-instance horizontal scaling requires a distributed backing store (e.g., Redis).

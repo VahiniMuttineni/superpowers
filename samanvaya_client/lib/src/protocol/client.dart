@@ -12,6 +12,10 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
 import 'package:http/http.dart' as _i85jenna;
+import 'package:samanvaya_client/src/protocol/geocoding/geocoding_search_request.dart'
+    as _ipu8hjm1;
+import 'package:samanvaya_client/src/protocol/geocoding/geocoding_search_response.dart'
+    as _irfg5yom;
 import 'package:samanvaya_client/src/protocol/greetings/greeting.dart'
     as _idxzvkcb;
 import 'package:samanvaya_client/src/protocol/preferences/user_preferences.dart'
@@ -366,6 +370,33 @@ class EndpointJwtRefresh extends _iacc.EndpointRefreshJwtTokens {
       );
 }
 
+/// Authenticated RPC endpoint for explicit destination search using
+/// OpenRouteService Pelias (`/geocode/search`).
+///
+/// Security & privacy invariants:
+/// - Requires authentication (`requireLogin => true`).
+/// - Reuses server-side managed secret `openRouteServiceApiKey`.
+/// - Never persists search queries, coordinates, or results in PostgreSQL.
+/// - Never logs search queries, coordinates, API keys, or upstream payloads.
+/// - Uses per-user AND per-process global quota limits (documenting that
+///   multi-instance deployments need a distributed backing store).
+/// {@category Endpoint}
+class EndpointGeocoding extends _isc.EndpointRef {
+  EndpointGeocoding(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'geocoding';
+
+  /// Performs an explicit destination search (no keystroke autocomplete).
+  _ida.Future<_irfg5yom.GeocodingSearchResponse> searchPlaces(
+    _ipu8hjm1.GeocodingSearchRequest request,
+  ) => caller.callServerEndpoint<_irfg5yom.GeocodingSearchResponse>(
+    'geocoding',
+    'searchPlaces',
+    {'request': request},
+  );
+}
+
 /// This is an example endpoint that returns a greeting message through
 /// its [hello] method.
 /// {@category Endpoint}
@@ -571,6 +602,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointJwtRefresh jwtRefresh = EndpointJwtRefresh(this);
 
+  late final EndpointGeocoding geocoding = EndpointGeocoding(this);
+
   late final EndpointGreeting greeting = EndpointGreeting(this);
 
   late final EndpointUserPreferences userPreferences = EndpointUserPreferences(
@@ -587,6 +620,7 @@ class Client extends _isc.ServerpodClientShared {
   Map<String, _isc.EndpointRef> get endpointRefLookup => {
     'emailIdp': emailIdp,
     'jwtRefresh': jwtRefresh,
+    'geocoding': geocoding,
     'greeting': greeting,
     'userPreferences': userPreferences,
     'quickPhrase': quickPhrase,

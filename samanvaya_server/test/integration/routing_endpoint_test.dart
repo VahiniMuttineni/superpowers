@@ -75,12 +75,17 @@ void main() {
                             'distance': 400.0,
                             'duration': 300.0,
                             'type': 11,
+                            'name': 'Station Road',
+                            'way_points': [0, 1],
                             'instruction': 'Head north on Station Road',
                           },
                           {
                             'distance': 584.2,
                             'duration': 442.5,
                             'type': 1,
+                            'name': 'Park Avenue',
+                            'exit_number': 2,
+                            'way_points': [1, 2],
                             'instruction': 'Turn right onto Park Avenue',
                           },
                         ],
@@ -108,7 +113,10 @@ void main() {
           orsLanguage: 'en',
         );
 
-        expect(seenPaths.single, '/v2/directions/wheelchair/geojson');
+        expect(
+          seenPaths.single,
+          '/openrouteservice/v2/directions/wheelchair/geojson',
+        );
         expect(seenAuth, 'dummy-test-key');
         expect(seenBody?['coordinates'], [
           [78.4867, 17.3850],
@@ -121,8 +129,148 @@ void main() {
         expect(result.geometry.first.latitude, 17.3850);
         expect(result.geometry.first.longitude, 78.4867);
         expect(result.steps.length, 2);
+        expect(result.steps.first.startWayPointIndex, 0);
+        expect(result.steps.first.endWayPointIndex, 1);
+        expect(result.steps.first.streetName, 'Station Road');
+        expect(result.steps.last.startWayPointIndex, 1);
+        expect(result.steps.last.endWayPointIndex, 2);
+        expect(result.steps.last.exitNumber, 2);
         expect(result.provider, 'openrouteservice');
         expect(result.attribution, contains('OpenStreetMap contributors'));
+      },
+    );
+
+    test(
+      'rejects invalid, out-of-bounds, and non-monotonic way_points',
+      () async {
+        final client = MockClient((_) async {
+          return http.Response(
+            jsonEncode({
+              'type': 'FeatureCollection',
+              'features': [
+                {
+                  'type': 'Feature',
+                  'geometry': {
+                    'type': 'LineString',
+                    'coordinates': [
+                      [78.4867, 17.3850],
+                      [78.4890, 17.3885],
+                      [78.4910, 17.3920],
+                    ],
+                  },
+                  'properties': {
+                    'summary': {'distance': 500.0, 'duration': 400.0},
+                    'segments': [
+                      {
+                        'steps': [
+                          {
+                            'distance': 200.0,
+                            'duration': 150.0,
+                            'type': 11,
+                            'name': '-',
+                            'way_points': [0, 99],
+                            'instruction': 'Out of bounds step',
+                          },
+                          {
+                            'distance': 300.0,
+                            'duration': 250.0,
+                            'type': 1,
+                            'way_points': [2, 1],
+                            'instruction': 'Reversed step',
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+          );
+        });
+
+        final gateway = OpenRouteServiceRoutingGateway(httpClient: client);
+        final result = await gateway.fetchRoute(
+          request: RouteRequest(
+            origin: origin,
+            destination: destination,
+            profile: RoutingProfile.walking,
+          ),
+          apiKey: 'dummy',
+          orsLanguage: 'en',
+        );
+        expect(result.steps.first.startWayPointIndex, isNull);
+        expect(result.steps.first.endWayPointIndex, isNull);
+        expect(result.steps.first.streetName, isNull);
+        expect(result.steps.last.startWayPointIndex, isNull);
+        expect(result.steps.last.endWayPointIndex, isNull);
+      },
+    );
+
+    test(
+      'rejects invalid, out-of-bounds, and non-monotonic way_points',
+      () async {
+        final client = MockClient((_) async {
+          return http.Response(
+            jsonEncode({
+              'type': 'FeatureCollection',
+              'features': [
+                {
+                  'type': 'Feature',
+                  'geometry': {
+                    'type': 'LineString',
+                    'coordinates': [
+                      [78.4867, 17.3850],
+                      [78.4890, 17.3885],
+                      [78.4910, 17.3920],
+                    ],
+                  },
+                  'properties': {
+                    'summary': {'distance': 500.0, 'duration': 400.0},
+                    'segments': [
+                      {
+                        'steps': [
+                          {
+                            'distance': 200.0,
+                            'duration': 150.0,
+                            'type': 11,
+                            'name': '-',
+                            'way_points': [0, 99],
+                            'instruction': 'Out of bounds step',
+                          },
+                          {
+                            'distance': 300.0,
+                            'duration': 250.0,
+                            'type': 1,
+                            'way_points': [2, 1],
+                            'instruction': 'Reversed step',
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+          );
+        });
+
+        final gateway = OpenRouteServiceRoutingGateway(httpClient: client);
+        final result = await gateway.fetchRoute(
+          request: RouteRequest(
+            origin: origin,
+            destination: destination,
+            profile: RoutingProfile.walking,
+          ),
+          apiKey: 'dummy',
+          orsLanguage: 'en',
+        );
+        expect(result.steps.first.startWayPointIndex, isNull);
+        expect(result.steps.first.endWayPointIndex, isNull);
+        expect(result.steps.first.streetName, isNull);
+        expect(result.steps.last.startWayPointIndex, isNull);
+        expect(result.steps.last.endWayPointIndex, isNull);
       },
     );
 

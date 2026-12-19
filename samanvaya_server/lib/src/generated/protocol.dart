@@ -19,6 +19,12 @@ import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
     as _iacs;
 import 'package:serverpod_auth_idp_server/serverpod_auth_idp_server.dart'
     as _iais;
+import 'geocoding/geocoding_place.dart' as _igsndpoo;
+import 'geocoding/geocoding_rate_limit_exception.dart' as _izww0tt0;
+import 'geocoding/geocoding_search_request.dart' as _isz8oo14;
+import 'geocoding/geocoding_search_response.dart' as _i7ye8diq;
+import 'geocoding/geocoding_unavailable_exception.dart' as _i6ypi4rl;
+import 'geocoding/geocoding_validation_exception.dart' as _ilb6jz9b;
 import 'greetings/greeting.dart' as _izw8z7ou;
 import 'preferences/user_preferences.dart' as _i9i0ukmg;
 import 'preferences/user_preferences_input.dart' as _iv42mxsc;
@@ -37,6 +43,12 @@ import 'routing/routing_profile.dart' as _imajzwtl;
 import 'routing/routing_rate_limit_exception.dart' as _ii26m3qy;
 import 'routing/routing_unavailable_exception.dart' as _i1t996in;
 import 'routing/routing_validation_exception.dart' as _imcs772r;
+export 'geocoding/geocoding_place.dart';
+export 'geocoding/geocoding_rate_limit_exception.dart';
+export 'geocoding/geocoding_search_request.dart';
+export 'geocoding/geocoding_search_response.dart';
+export 'geocoding/geocoding_unavailable_exception.dart';
+export 'geocoding/geocoding_validation_exception.dart';
 export 'greetings/greeting.dart';
 export 'preferences/user_preferences.dart';
 export 'preferences/user_preferences_input.dart';
@@ -69,6 +81,12 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.ProtocolDeserialization.cached(
         this,
         types: const [
+          _is.getType<_igsndpoo.GeocodingPlace>,
+          _is.getType<_izww0tt0.GeocodingRateLimitException>,
+          _is.getType<_isz8oo14.GeocodingSearchRequest>,
+          _is.getType<_i7ye8diq.GeocodingSearchResponse>,
+          _is.getType<_i6ypi4rl.GeocodingUnavailableException>,
+          _is.getType<_ilb6jz9b.GeocodingValidationException>,
           _is.getType<_izw8z7ou.Greeting>,
           _is.getType<_i9i0ukmg.UserPreferences>,
           _is.getType<_iv42mxsc.UserPreferencesInput>,
@@ -87,6 +105,12 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ii26m3qy.RoutingRateLimitException>,
           _is.getType<_i1t996in.RoutingUnavailableException>,
           _is.getType<_imcs772r.RoutingValidationException>,
+          _is.getType<_igsndpoo.GeocodingPlace?>,
+          _is.getType<_izww0tt0.GeocodingRateLimitException?>,
+          _is.getType<_isz8oo14.GeocodingSearchRequest?>,
+          _is.getType<_i7ye8diq.GeocodingSearchResponse?>,
+          _is.getType<_i6ypi4rl.GeocodingUnavailableException?>,
+          _is.getType<_ilb6jz9b.GeocodingValidationException?>,
           _is.getType<_izw8z7ou.Greeting?>,
           _is.getType<_i9i0ukmg.UserPreferences?>,
           _is.getType<_iv42mxsc.UserPreferencesInput?>,
@@ -105,6 +129,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ii26m3qy.RoutingRateLimitException?>,
           _is.getType<_i1t996in.RoutingUnavailableException?>,
           _is.getType<_imcs772r.RoutingValidationException?>,
+          _is.getType<List<_igsndpoo.GeocodingPlace>>,
           _is.getType<List<_isqtfus6.RoutePoint>>,
           _is.getType<List<_iq4rlwz7.RouteStep>>,
           _is.getType<List<_iffcrbtr.QuickPhrase>>,
@@ -115,6 +140,12 @@ class Protocol extends _is.DatabaseSerializationManager
           _isp.Protocol.new,
         ],
         classNames: const [
+          'GeocodingPlace',
+          'GeocodingRateLimitException',
+          'GeocodingSearchRequest',
+          'GeocodingSearchResponse',
+          'GeocodingUnavailableException',
+          'GeocodingValidationException',
           'Greeting',
           'UserPreferences',
           'UserPreferencesInput',
@@ -440,6 +471,24 @@ class Protocol extends _is.DatabaseSerializationManager
       }
     }
 
+    if (t == _igsndpoo.GeocodingPlace) {
+      return _igsndpoo.GeocodingPlace.fromJson(data) as T;
+    }
+    if (t == _izww0tt0.GeocodingRateLimitException) {
+      return _izww0tt0.GeocodingRateLimitException.fromJson(data) as T;
+    }
+    if (t == _isz8oo14.GeocodingSearchRequest) {
+      return _isz8oo14.GeocodingSearchRequest.fromJson(data) as T;
+    }
+    if (t == _i7ye8diq.GeocodingSearchResponse) {
+      return _i7ye8diq.GeocodingSearchResponse.fromJson(data) as T;
+    }
+    if (t == _i6ypi4rl.GeocodingUnavailableException) {
+      return _i6ypi4rl.GeocodingUnavailableException.fromJson(data) as T;
+    }
+    if (t == _ilb6jz9b.GeocodingValidationException) {
+      return _ilb6jz9b.GeocodingValidationException.fromJson(data) as T;
+    }
     if (t == _izw8z7ou.Greeting) {
       return _izw8z7ou.Greeting.fromJson(data) as T;
     }
@@ -493,6 +542,40 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _imcs772r.RoutingValidationException) {
       return _imcs772r.RoutingValidationException.fromJson(data) as T;
+    }
+    if (t == _is.getType<_igsndpoo.GeocodingPlace?>()) {
+      return (data != null ? _igsndpoo.GeocodingPlace.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_izww0tt0.GeocodingRateLimitException?>()) {
+      return (data != null
+              ? _izww0tt0.GeocodingRateLimitException.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_isz8oo14.GeocodingSearchRequest?>()) {
+      return (data != null
+              ? _isz8oo14.GeocodingSearchRequest.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_i7ye8diq.GeocodingSearchResponse?>()) {
+      return (data != null
+              ? _i7ye8diq.GeocodingSearchResponse.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_i6ypi4rl.GeocodingUnavailableException?>()) {
+      return (data != null
+              ? _i6ypi4rl.GeocodingUnavailableException.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_ilb6jz9b.GeocodingValidationException?>()) {
+      return (data != null
+              ? _ilb6jz9b.GeocodingValidationException.fromJson(data)
+              : null)
+          as T;
     }
     if (t == _is.getType<_izw8z7ou.Greeting?>()) {
       return (data != null ? _izw8z7ou.Greeting.fromJson(data) : null) as T;
@@ -579,6 +662,12 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_igsndpoo.GeocodingPlace>) {
+      return (data as List)
+              .map((e) => deserialize<_igsndpoo.GeocodingPlace>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_isqtfus6.RoutePoint>) {
       return (data as List)
               .map((e) => deserialize<_isqtfus6.RoutePoint>(e))
@@ -612,6 +701,13 @@ class Protocol extends _is.DatabaseSerializationManager
 
   static String? getClassNameForType(Type type) {
     return switch (type) {
+      _igsndpoo.GeocodingPlace => 'GeocodingPlace',
+      _izww0tt0.GeocodingRateLimitException => 'GeocodingRateLimitException',
+      _isz8oo14.GeocodingSearchRequest => 'GeocodingSearchRequest',
+      _i7ye8diq.GeocodingSearchResponse => 'GeocodingSearchResponse',
+      _i6ypi4rl.GeocodingUnavailableException =>
+        'GeocodingUnavailableException',
+      _ilb6jz9b.GeocodingValidationException => 'GeocodingValidationException',
       _izw8z7ou.Greeting => 'Greeting',
       _i9i0ukmg.UserPreferences => 'UserPreferences',
       _iv42mxsc.UserPreferencesInput => 'UserPreferencesInput',
@@ -647,6 +743,18 @@ class Protocol extends _is.DatabaseSerializationManager
     }
 
     switch (data) {
+      case _igsndpoo.GeocodingPlace():
+        return 'GeocodingPlace';
+      case _izww0tt0.GeocodingRateLimitException():
+        return 'GeocodingRateLimitException';
+      case _isz8oo14.GeocodingSearchRequest():
+        return 'GeocodingSearchRequest';
+      case _i7ye8diq.GeocodingSearchResponse():
+        return 'GeocodingSearchResponse';
+      case _i6ypi4rl.GeocodingUnavailableException():
+        return 'GeocodingUnavailableException';
+      case _ilb6jz9b.GeocodingValidationException():
+        return 'GeocodingValidationException';
       case _izw8z7ou.Greeting():
         return 'Greeting';
       case _i9i0ukmg.UserPreferences():
@@ -708,6 +816,24 @@ class Protocol extends _is.DatabaseSerializationManager
     var dataClassName = data['className'];
     if (dataClassName is! String) {
       return super.deserializeByClassName(data);
+    }
+    if (dataClassName == 'GeocodingPlace') {
+      return deserialize<_igsndpoo.GeocodingPlace>(data['data']);
+    }
+    if (dataClassName == 'GeocodingRateLimitException') {
+      return deserialize<_izww0tt0.GeocodingRateLimitException>(data['data']);
+    }
+    if (dataClassName == 'GeocodingSearchRequest') {
+      return deserialize<_isz8oo14.GeocodingSearchRequest>(data['data']);
+    }
+    if (dataClassName == 'GeocodingSearchResponse') {
+      return deserialize<_i7ye8diq.GeocodingSearchResponse>(data['data']);
+    }
+    if (dataClassName == 'GeocodingUnavailableException') {
+      return deserialize<_i6ypi4rl.GeocodingUnavailableException>(data['data']);
+    }
+    if (dataClassName == 'GeocodingValidationException') {
+      return deserialize<_ilb6jz9b.GeocodingValidationException>(data['data']);
     }
     if (dataClassName == 'Greeting') {
       return deserialize<_izw8z7ou.Greeting>(data['data']);

@@ -13,6 +13,10 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
 import 'dart:io' as _idi;
+import 'package:samanvaya_server/src/generated/geocoding/geocoding_search_request.dart'
+    as _i5laa854;
+import 'package:samanvaya_server/src/generated/geocoding/geocoding_search_response.dart'
+    as _ipnldl66;
 import 'package:samanvaya_server/src/generated/greetings/greeting.dart'
     as _iiyp3d3a;
 import 'package:samanvaya_server/src/generated/preferences/user_preferences.dart'
@@ -172,6 +176,8 @@ class TestEndpoints {
 
   late final _JwtRefreshEndpoint jwtRefresh;
 
+  late final _GeocodingEndpoint geocoding;
+
   late final _GreetingEndpoint greeting;
 
   late final _UserPreferencesEndpoint userPreferences;
@@ -193,6 +199,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     jwtRefresh = _JwtRefreshEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    geocoding = _GeocodingEndpoint(
       endpoints,
       serializationManager,
     );
@@ -657,6 +667,48 @@ class _JwtRefreshEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_iacs.AuthSuccess>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _GeocodingEndpoint {
+  _GeocodingEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<_ipnldl66.GeocodingSearchResponse> searchPlaces(
+    _ist.TestSessionBuilder sessionBuilder,
+    _i5laa854.GeocodingSearchRequest request,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'geocoding',
+            method: 'searchPlaces',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'geocoding',
+          methodName: 'searchPlaces',
+          parameters: _ist.testObjectToJson({'request': request}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ipnldl66.GeocodingSearchResponse>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

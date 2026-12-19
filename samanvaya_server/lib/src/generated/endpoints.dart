@@ -10,6 +10,8 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:samanvaya_server/src/generated/geocoding/geocoding_search_request.dart'
+    as _i5laa854;
 import 'package:samanvaya_server/src/generated/preferences/user_preferences_input.dart'
     as _i0meqnnr;
 import 'package:samanvaya_server/src/generated/quick_phrases/quick_phrase_input.dart'
@@ -23,6 +25,7 @@ import 'package:serverpod_auth_idp_server/serverpod_auth_idp_server.dart'
     as _iais;
 import '../auth/email_idp_endpoint.dart' as _iuc1hd5t;
 import '../auth/jwt_refresh_endpoint.dart' as _inwq3ztq;
+import '../geocoding/geocoding_endpoint.dart' as _ioyy7vgp;
 import '../greetings/greeting_endpoint.dart' as _il624ik7;
 import '../preferences/user_preferences_endpoint.dart' as _ic19fj7b;
 import '../quick_phrases/quick_phrase_endpoint.dart' as _i2alyjx0;
@@ -51,6 +54,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'jwtRefresh',
+          null,
+        ),
+      'geocoding': _ioyy7vgp.GeocodingEndpoint()
+        ..initialize(
+          server,
+          'geocoding',
           null,
         ),
       'greeting': _il624ik7.GreetingEndpoint()
@@ -369,6 +378,31 @@ class Endpoints extends _is.EndpointDispatch {
                         session,
                         refreshToken: params['refreshToken'],
                       ),
+        ),
+      },
+    );
+    connectors['geocoding'] = _is.EndpointConnector(
+      name: 'geocoding',
+      endpoint: endpoints['geocoding']!,
+      methodConnectors: {
+        'searchPlaces': _is.MethodConnector(
+          name: 'searchPlaces',
+          params: {
+            'request': _is.ParameterDescription(
+              name: 'request',
+              type: _is.getType<_i5laa854.GeocodingSearchRequest>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['geocoding'] as _ioyy7vgp.GeocodingEndpoint)
+                  .searchPlaces(
+                    session,
+                    params['request'],
+                  ),
         ),
       },
     );

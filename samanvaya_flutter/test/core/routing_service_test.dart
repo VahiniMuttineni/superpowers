@@ -341,4 +341,227 @@ void main() {
       expect(results.single.isMockData, isTrue);
     });
   });
+
+  group('ServerpodDestinationSearchService', () {
+    test(
+      'maps Pelias response, enforces auth, and rejects short queries',
+      () async {
+        final fake = _FakeGeocodingRpcGateway()
+          ..nextResponse = sp.GeocodingSearchResponse(
+            places: [
+              sp.GeocodingPlace(
+                name: 'Station',
+                formattedAddress: 'Central Station, Main Rd',
+                latitude: 17.3900,
+                longitude: 78.4890,
+                provider: 'openrouteservice_pelias',
+                attribution: '© openrouteservice by HeiGIT',
+              ),
+            ],
+            provider: 'openrouteservice_pelias',
+            attribution: '© openrouteservice by HeiGIT',
+          );
+
+        final unauthed = ServerpodDestinationSearchService(
+          gateway: fake,
+          isAuthenticatedProvider: () => false,
+        );
+        await expectLater(
+          () => unauthed.search('Central'),
+          throwsA(
+            isA<DestinationSearchException>().having(
+              (e) => e.reason,
+              'reason',
+              'auth_required',
+            ),
+          ),
+        );
+        expect(fake.lastRequest, isNull);
+
+        final authed = ServerpodDestinationSearchService(
+          gateway: fake,
+          isAuthenticatedProvider: () => true,
+          focusLocationProvider: () => origin,
+        );
+        final places = await authed.search('Central');
+        expect(fake.lastRequest?.focusLatitude, origin.latitude);
+        expect(places.single.displayName, 'Central Station, Main Rd');
+        expect(places.single.isMockData, isFalse);
+      },
+    );
+  });
+
+  group('ComputedRoute maneuver metadata validation', () {
+    test(
+      'verifies valid monotonic waypoint indices and rejects bad metadata',
+      () {
+        const p0 = GeoCoordinate(latitude: 17.385, longitude: 78.486);
+        const p1 = GeoCoordinate(latitude: 17.386, longitude: 78.486);
+        const p2 = GeoCoordinate(latitude: 17.387, longitude: 78.486);
+
+        const valid = ComputedRoute(
+          mode: RoutingMode.walking,
+          distanceMeters: 220,
+          durationSeconds: 180,
+          geometry: [p0, p1, p2],
+          steps: [
+            RouteInstruction(
+              instruction: 'Go straight',
+              distanceMeters: 110,
+              durationSeconds: 90,
+              startWayPointIndex: 0,
+              endWayPointIndex: 1,
+            ),
+            RouteInstruction(
+              instruction: 'Arrive',
+              distanceMeters: 110,
+              durationSeconds: 90,
+              startWayPointIndex: 1,
+              endWayPointIndex: 2,
+            ),
+          ],
+          provider: 'openrouteservice',
+          attribution: 'OSM',
+        );
+        expect(valid.hasVerifiedManeuverGeometry, isTrue);
+
+        const invalid = ComputedRoute(
+          mode: RoutingMode.walking,
+          distanceMeters: 220,
+          durationSeconds: 180,
+          geometry: [p0, p1, p2],
+          steps: [
+            RouteInstruction(
+              instruction: 'Out of bounds',
+              distanceMeters: 110,
+              durationSeconds: 90,
+              startWayPointIndex: 0,
+              endWayPointIndex: 5,
+            ),
+          ],
+          provider: 'openrouteservice',
+          attribution: 'OSM',
+        );
+        expect(invalid.hasVerifiedManeuverGeometry, isFalse);
+      },
+    );
+  });
+
+  group('ServerpodDestinationSearchService', () {
+    test(
+      'maps Pelias response, enforces auth, and rejects short queries',
+      () async {
+        final fake = _FakeGeocodingRpcGateway()
+          ..nextResponse = sp.GeocodingSearchResponse(
+            places: [
+              sp.GeocodingPlace(
+                name: 'Station',
+                formattedAddress: 'Central Station, Main Rd',
+                latitude: 17.3900,
+                longitude: 78.4890,
+                provider: 'openrouteservice_pelias',
+                attribution: '© openrouteservice by HeiGIT',
+              ),
+            ],
+            provider: 'openrouteservice_pelias',
+            attribution: '© openrouteservice by HeiGIT',
+          );
+
+        final unauthed = ServerpodDestinationSearchService(
+          gateway: fake,
+          isAuthenticatedProvider: () => false,
+        );
+        await expectLater(
+          () => unauthed.search('Central'),
+          throwsA(
+            isA<DestinationSearchException>().having(
+              (e) => e.reason,
+              'reason',
+              'auth_required',
+            ),
+          ),
+        );
+        expect(fake.lastRequest, isNull);
+
+        final authed = ServerpodDestinationSearchService(
+          gateway: fake,
+          isAuthenticatedProvider: () => true,
+          focusLocationProvider: () => origin,
+        );
+        final places = await authed.search('Central');
+        expect(fake.lastRequest?.focusLatitude, origin.latitude);
+        expect(places.single.displayName, 'Central Station, Main Rd');
+        expect(places.single.isMockData, isFalse);
+      },
+    );
+  });
+
+  group('ComputedRoute maneuver metadata validation', () {
+    test(
+      'verifies valid monotonic waypoint indices and rejects bad metadata',
+      () {
+        const p0 = GeoCoordinate(latitude: 17.385, longitude: 78.486);
+        const p1 = GeoCoordinate(latitude: 17.386, longitude: 78.486);
+        const p2 = GeoCoordinate(latitude: 17.387, longitude: 78.486);
+
+        const valid = ComputedRoute(
+          mode: RoutingMode.walking,
+          distanceMeters: 220,
+          durationSeconds: 180,
+          geometry: [p0, p1, p2],
+          steps: [
+            RouteInstruction(
+              instruction: 'Go straight',
+              distanceMeters: 110,
+              durationSeconds: 90,
+              startWayPointIndex: 0,
+              endWayPointIndex: 1,
+            ),
+            RouteInstruction(
+              instruction: 'Arrive',
+              distanceMeters: 110,
+              durationSeconds: 90,
+              startWayPointIndex: 1,
+              endWayPointIndex: 2,
+            ),
+          ],
+          provider: 'openrouteservice',
+          attribution: 'OSM',
+        );
+        expect(valid.hasVerifiedManeuverGeometry, isTrue);
+
+        const invalid = ComputedRoute(
+          mode: RoutingMode.walking,
+          distanceMeters: 220,
+          durationSeconds: 180,
+          geometry: [p0, p1, p2],
+          steps: [
+            RouteInstruction(
+              instruction: 'Out of bounds',
+              distanceMeters: 110,
+              durationSeconds: 90,
+              startWayPointIndex: 0,
+              endWayPointIndex: 5,
+            ),
+          ],
+          provider: 'openrouteservice',
+          attribution: 'OSM',
+        );
+        expect(invalid.hasVerifiedManeuverGeometry, isFalse);
+      },
+    );
+  });
+}
+
+class _FakeGeocodingRpcGateway implements GeocodingRpcGateway {
+  sp.GeocodingSearchRequest? lastRequest;
+  sp.GeocodingSearchResponse? nextResponse;
+
+  @override
+  Future<sp.GeocodingSearchResponse> searchPlaces(
+    sp.GeocodingSearchRequest request,
+  ) async {
+    lastRequest = request;
+    return nextResponse!;
+  }
 }

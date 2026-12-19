@@ -1,0 +1,7 @@
+### Serializable rate-limit error raised when geocoding quotas are exceeded.
+exception: GeocodingRateLimitException
+fields:
+  ### Minimum seconds to wait before retrying.
+  retryAfterSeconds: int
+  ### Safe, user-facing explanation.
+  message: String

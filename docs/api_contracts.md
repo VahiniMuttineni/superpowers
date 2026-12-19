@@ -483,42 +483,51 @@ All local feature controllers expose four explicit states:
 | `RoutingService` | `RoutingEndpoint` (Serverpod, authenticated) + `openRouteServiceApiKey` server secret |
 | `DestinationSearchService` | Replaceable geocoder (`NominatimDestinationSearchService` explicit-submit only, or mock) |
 
-## 9. Interactive GPS Routing & Destination Search Contracts (Phase A)
+## 9. Interactive GPS Routing & Destination Search Contracts (Completed)
 
-> **Non-certification notice:** Wheelchair-oriented routes are best-effort OpenStreetMap guidance via OpenRouteService. They are **not** certified accessible or guaranteed obstacle-free. UIs must display `accessibilityNotice` verbatim whenever `mode == RoutingMode.wheelchair`.
+> **Non-certification notice:** Wheelchair-oriented routes are best-effort OpenStreetMap guidance via HeiGIT OpenRouteService. They are **not** certified accessible or guaranteed obstacle-free. UIs must display `accessibilityNotice` verbatim whenever `mode == RoutingMode.wheelchair`, plus the assistive-guidance safety disclaimer (not a replacement for mobility aids or professional assistance).
 
 ### 9.1 Serverpod `RoutingEndpoint` (`samanvaya_server/lib/src/routing/`)
 
+- **Upstream URL:** `https://api.heigit.org/openrouteservice/v2/directions/{profile}/geojson` (`foot-walking`, `wheelchair`). *(Migrated from deprecated `api.openrouteservice.org`.)*
 - **Auth:** `requireLogin => true` (guest requests rejected with `ServerpodUnauthenticatedException`).
 - **Database tables / migrations:** **None.** All DTOs are non-table `.spy.yaml` models; coordinates, destinations, and route history are never persisted.
-- **Managed server secret:** `openRouteServiceApiKey` (`session.passwords['openRouteServiceApiKey']` / `SERVERPOD_PASSWORD_openRouteServiceApiKey` in Serverpod Cloud). Never ship in Flutter assets, `--dart-define`, logs, or Git.
+- **Managed server secret:** `openRouteServiceApiKey` (`session.passwords['openRouteServiceApiKey']` / `SERVERPOD_PASSWORD_openRouteServiceApiKey` env var). Sent exclusively via the HTTP `Authorization` header (never query strings, Flutter assets, `--dart-define`, logs, or Git).
 - **Method:** `Future<RouteResponse> computeRoute(RouteRequest request)`
 - **Models:**
   - `RoutingProfile`: `walking`, `wheelchair`
   - `RoutePoint`: `latitude` (`double`), `longitude` (`double`)
   - `RouteRequest`: `origin` (`RoutePoint`), `destination` (`RoutePoint`), `profile` (`RoutingProfile`), `language` (`String`, default `'en'`)
-  - `RouteStep`: `instruction` (`String`), `distanceMeters` (`double`), `durationSeconds` (`double`), `maneuverType` (`int?`)
+  - `RouteStep`: `instruction` (`String`), `distanceMeters` (`double`), `durationSeconds` (`double`), `maneuverType` (`int?`), `startWayPointIndex` (`int?`), `endWayPointIndex` (`int?`), `streetName` (`String?`), `exitNumber` (`int?`). Gateway validates `0 <= start <= end < geometry.length` and monotonic ordering (`start >= lastEndIndex`); malformed indices remain `null`.
   - `RouteResponse`: `profile`, `distanceMeters`, `durationSeconds`, `geometry` (`List<RoutePoint>`), `steps` (`List<RouteStep>`), `provider` (`'openrouteservice'`), `attribution`, `accessibilityNotice` (`String?`)
 - **Serializable exceptions:**
   - `RoutingValidationException(field, message)` — invalid/NaN/out-of-bounds coordinates, `< 5 m` identical points, `> 50 km` straight-line distance, or invalid BCP-47 language tag.
-  - `RoutingRateLimitException(retryAfterSeconds, message)` — per-user sliding window (`10/min`, `100/hr`) or upstream HTTP `429`. **Known limitation:** `PerUserRoutingRateLimiter` is in-memory and per-instance/per-user; it does **not** enforce OpenRouteService's global `2,000 req/day, 40 req/min` quota across multiple concurrent users, restarts, or scaled instances. Production deployments should add a shared global quota guard (e.g., Redis/DB-backed) or upgrade/self-host.
+  - `RoutingRateLimitException(retryAfterSeconds, message)` — per-user sliding window (`10/min`, `100/hr`) + per-process global quota (`35/min`, `1800/day`) or upstream HTTP `429`. **Known limitation:** `PerUserRoutingRateLimiter` is in-memory per server process; it protects single-instance deployments (e.g., Serverpod Cloud Starter single podlet) but does **not** coordinate across horizontally scaled instances or restarts.
   - `RoutingUnavailableException(reason, message)` — `unconfigured`, `upstream_auth`, `no_route`, `timeout` (`10s`), `upstream_error`, or `invalid_response`.
 - **Logging / privacy invariant:** Framework `serverpod_session_log` records endpoint/method/user/timing only (no POST bodies). `RoutingEndpoint` logs only opaque metrics (`profile`, `provider`, `reason`, `elapsedMs`) — never coordinates, destination text, API keys, or upstream payloads.
 - **Attribution (mandatory):** `© openrouteservice by HeiGIT | Data from OpenStreetMap contributors` (`CC-BY-SA 4.0` + `ODbL`).
 
-### 9.2 Flutter `RoutingService` (`samanvaya_flutter/lib/core/services/routing_service.dart`)
+### 9.2 Serverpod `GeocodingEndpoint` (`samanvaya_server/lib/src/geocoding/`)
+
+- **Upstream URL:** `https://api.heigit.org/pelias/v1/search` (`text`, `size`, optional `focus.point.lat`/`lon`).
+- **Auth:** `requireLogin => true`. Reuses server-side `openRouteServiceApiKey` in `Authorization` header (never query string).
+- **Method:** `Future<GeocodingSearchResponse> searchPlaces(GeocodingSearchRequest request)`
+- **Caching & quotas:** Bounded ephemeral in-memory TTL cache (`15 min`, max `100` entries; zero DB/disk persistence), per-user (`10/min`, `60/hr`) + per-process global (`30/min`, `900/day`) sliding-window quota buffered below ORS Pelias free tier (`~1,000 req/day`). *Same single-process distributed limitation as `RoutingEndpoint`.*
+- **Typed exceptions:** `GeocodingValidationException`, `GeocodingRateLimitException`, `GeocodingUnavailableException`.
+- **Logging / privacy invariant:** Logs only opaque metrics (`count`, `provider`, `reason`, `elapsedMs`) — never query text, focus coordinates, or upstream payloads.
+
+### 9.3 Flutter `RoutingService` (`samanvaya_flutter/lib/core/services/routing_service.dart`)
 
 - **Interface:** `RoutingService.computeRoute({origin, destination, mode, language = 'en'}) → Future<ComputedRoute>`
 - **Implementations:**
   - `ServerpodRoutingService.fromClient(client: client)` — checks `client.auth.isAuthenticated` before RPC; maps server exceptions to `RoutingValidationError`, `RoutingRateLimitError`, `RoutingUnavailableError`; never silently falls back to mocks.
-  - `MockRoutingService` — deterministic fixture flagged `isMockData: true` for unit/widget tests only.
-- **Client models:** `RoutingMode`, `GeoCoordinate`, `RouteInstruction`, `ComputedRoute`.
+  - `MockRoutingService` — deterministic fixture flagged `isMockData: true` with valid waypoint indices for unit/widget tests only.
+- **Client models:** `RoutingMode`, `GeoCoordinate`, `RouteInstruction` (with `hasValidIndicesFor(...)`), `ComputedRoute` (with `hasVerifiedManeuverGeometry`).
 
-### 9.3 Flutter `DestinationSearchService` (`samanvaya_flutter/lib/core/services/destination_search_service.dart`)
+### 9.4 Flutter `DestinationSearchService` (`samanvaya_flutter/lib/core/services/destination_search_service.dart`)
 
 - **Interface:** `DestinationSearchService.search(String query, {int limit = 5}) → Future<List<DestinationResult>>` + `String get attribution`.
-- **Provider evaluation:**
-  - **Public Nominatim (`NominatimDestinationSearchService`):** Explicit search submission **only** (minimum 3 characters; **autocomplete forbidden**), per-instance `1100 ms` throttle, 15-min in-memory TTL cache (max 50 entries, no disk persistence), descriptive `User-Agent`, mandatory `© OpenStreetMap contributors` attribution. **Not production-compliant by itself:** a client-side throttle cannot enforce OSMF's application-wide `<= 1 req/s` cap across concurrent users/devices, and web browsers ignore custom `User-Agent` headers. For production, proxy through Serverpod with a global limiter, switch to OpenRouteService (Pelias), or self-host Nominatim.
-  - **OpenRouteService Geocoding (Pelias):** Uses the same ORS API key dashboard and quota; supports structured search and autocomplete behind a future server-side proxy.
-  - **Photon (Komoot):** Keyless OSM type-ahead geocoder with no SLA; self-host for production scale.
-- **Mock:** `MockDestinationSearchService` (deterministic fixture flagged `isMockData: true`).
+- **Implementations:**
+  - `ServerpodDestinationSearchService.fromClient(client: client, focusLocationProvider: ...)` — default live-mode adapter calling authenticated `geocoding.searchPlaces`. Never exposes keys, never falls back to mocks or public Nominatim.
+  - `NominatimDestinationSearchService` — explicit-submit-only client adapter retained as a replaceable option (**not** enabled in live mode and not production-compliant by itself across concurrent users or browsers).
+  - `MockDestinationSearchService` — deterministic fixture flagged `isMockData: true` for explicit mock mode/tests.

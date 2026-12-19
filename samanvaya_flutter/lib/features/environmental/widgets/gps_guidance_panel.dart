@@ -1,12 +1,17 @@
 // Serverpod's Flutter packages still build on package:flutter/material.dart.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 
 import '../../../app/theme/accessibility_theme_extension.dart';
 import '../../../core/services/speech_coordinator.dart';
 import '../../../shared/widgets/samanvaya_editorial.dart';
 import '../models/environmental_state.dart';
 import '../models/location_models.dart';
+import '../providers/navigation_controller.dart';
+import 'interactive_location_map.dart';
+import 'navigation_search_panel.dart';
+import 'route_navigation_panel.dart';
 
 /// Accessible GPS readiness, voice readout, and honest map/routing status panel.
 ///
@@ -22,6 +27,9 @@ class GpsGuidancePanel extends StatelessWidget {
     this.onReadStatusAloud,
     this.onStopSpeech,
     this.onRefresh,
+    this.mapTileProvider,
+    this.navigationController,
+    this.onUseCurrentLocation,
   });
 
   final EnvironmentalState state;
@@ -31,6 +39,16 @@ class GpsGuidancePanel extends StatelessWidget {
   final VoidCallback? onReadStatusAloud;
   final VoidCallback? onStopSpeech;
   final VoidCallback? onRefresh;
+
+  /// Optional tile provider forwarded to [InteractiveLocationMap] (tests).
+  final TileProvider? mapTileProvider;
+
+  /// Optional navigation controller enabling Phase B2–B4 search, routing, and
+  /// assistive turn-by-turn voice navigation.
+  final NavigationController? navigationController;
+
+  /// Optional callback when the user taps **Use current location**.
+  final Future<void> Function()? onUseCurrentLocation;
 
   /// Builds a concise, screen-reader- and TTS-friendly summary using only
   /// live/current state values.
@@ -143,8 +161,37 @@ class GpsGuidancePanel extends StatelessWidget {
             ),
             SizedBox(height: a11y.itemSpacing),
             _buildVoiceControls(a11y, colors, textTheme),
-            SizedBox(height: a11y.sectionSpacing),
-            _buildMapIntegrationNotice(a11y, colors, textTheme, loc),
+            if (navigationController != null) ...<Widget>[
+              SizedBox(height: a11y.sectionSpacing),
+              NavigationSearchPanel(
+                controller: navigationController!,
+                onUseCurrentLocation: onUseCurrentLocation,
+              ),
+              SizedBox(height: a11y.sectionSpacing),
+              ListenableBuilder(
+                listenable: navigationController!,
+                builder: (context, _) {
+                  final navState = navigationController!.state;
+                  return InteractiveLocationMap(
+                    state: state,
+                    onRefresh: onRefresh,
+                    tileProvider: mapTileProvider,
+                    route: navState.route,
+                    source: navState.source,
+                    destination: navState.destination,
+                  );
+                },
+              ),
+              SizedBox(height: a11y.itemSpacing),
+              RouteNavigationPanel(controller: navigationController!),
+            ] else ...<Widget>[
+              SizedBox(height: a11y.sectionSpacing),
+              InteractiveLocationMap(
+                state: state,
+                onRefresh: onRefresh,
+                tileProvider: mapTileProvider,
+              ),
+            ],
             if (!a11y.simplifiedLayout) ...<Widget>[
               SizedBox(height: a11y.itemSpacing),
               _buildReadinessChecklist(a11y, colors, textTheme),
@@ -252,100 +299,6 @@ class GpsGuidancePanel extends StatelessWidget {
     );
   }
 
-  Widget _buildMapIntegrationNotice(
-    AccessibilityThemeExtension a11y,
-    ColorScheme colors,
-    TextTheme textTheme,
-    LocationSnapshot? loc,
-  ) {
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(a11y.cardPadding),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(a11y.cardRadius - 2),
-        border: Border.all(
-          color: a11y.highContrast ? colors.onSurface : a11y.subtleBorder,
-          width: a11y.borderWidth,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              ExcludeSemantics(
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: a11y.accentSoft,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: a11y.highContrast
-                          ? colors.onSurface
-                          : a11y.accent.withValues(alpha: 0.45),
-                      width: a11y.borderWidth,
-                    ),
-                  ),
-                  child: Icon(
-                    Icons.map_outlined,
-                    size: 20,
-                    color: colors.onSurface,
-                  ),
-                ),
-              ),
-              SizedBox(width: a11y.itemSpacing),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    const SamanvayaEyebrow('MAP & ROUTING STATUS'),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Interactive map & turn-by-turn routing not yet enabled',
-                      style: textTheme.titleSmall,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'This build uses real foreground GPS and Open-Meteo weather only. '
-            'No map tiles, destination geocoding, or route calculation API is '
-            'installed yet—so no simulated map, street address, distance, or ETA '
-            'is shown here.',
-            style: textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-          if (loc != null) ...<Widget>[
-            const SizedBox(height: 10),
-            SamanvayaStatusPill(
-              label:
-                  'Anchor: ${loc.latitude.toStringAsFixed(4)}, ${loc.longitude.toStringAsFixed(4)}',
-              icon: Icons.pin_drop_outlined,
-              backgroundColor: a11y.secondarySurface,
-              foregroundColor: colors.onSurface,
-            ),
-          ],
-          const SizedBox(height: 10),
-          Text(
-            'Next step: coordinate with Member 1 to approve map, geocoding, and '
-            'routing dependencies in pubspec.yaml before enabling destination '
-            'search and Start Navigation.',
-            style: textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildReadinessChecklist(
     AccessibilityThemeExtension a11y,
     ColorScheme colors,
@@ -355,7 +308,12 @@ class GpsGuidancePanel extends StatelessWidget {
       ('Foreground-only GPS (no history stored)', true),
       ('Live weather & deterministic advisories', state.weather != null),
       ('Explicit spoken status readout', hasSpeechCoordinator),
-      ('Interactive map & route engine', false),
+      ('Interactive GPS map (Phase B1)', true),
+      (
+        'Route search & planning (Phases B2–B3)',
+        navigationController != null,
+      ),
+      ('Geometry-indexed maneuver triggers', false),
     ];
 
     return Column(

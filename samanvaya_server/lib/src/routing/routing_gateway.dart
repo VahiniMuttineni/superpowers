@@ -54,7 +54,7 @@ class OpenRouteServiceRoutingGateway implements RoutingGateway {
   static const String attributionText =
       '© openrouteservice by HeiGIT | Data from OpenStreetMap contributors';
   static const Duration defaultTimeout = Duration(seconds: 10);
-  static const String _defaultHost = 'https://api.openrouteservice.org';
+  static const String _defaultHost = 'https://api.heigit.org';
   static const int _maxRetryAfterSeconds = 3600;
 
   final http.Client _httpClient;
@@ -74,7 +74,7 @@ class OpenRouteServiceRoutingGateway implements RoutingGateway {
 
     final root = baseUri ?? Uri.parse(_defaultHost);
     final uri = root.replace(
-      path: '/v2/directions/$profileSegment/geojson',
+      path: '/openrouteservice/v2/directions/$profileSegment/geojson',
     );
 
     final body = jsonEncode({
@@ -242,6 +242,7 @@ class OpenRouteServiceRoutingGateway implements RoutingGateway {
     final segments = properties is Map<String, dynamic>
         ? properties['segments']
         : null;
+    var lastEndIndex = 0;
     if (segments is List) {
       for (final segment in segments) {
         if (segment is! Map<String, dynamic>) continue;
@@ -250,20 +251,58 @@ class OpenRouteServiceRoutingGateway implements RoutingGateway {
         for (final step in rawSteps) {
           if (step is! Map<String, dynamic>) continue;
           final instruction = step['instruction'];
+          if (instruction is! String || instruction.trim().isEmpty) continue;
+
           final stepDistance = _toFiniteDouble(step['distance']) ?? 0;
           final stepDuration = _toFiniteDouble(step['duration']) ?? 0;
           final rawType = step['type'];
-          final maneuverType = rawType is num ? rawType.toInt() : null;
-          if (instruction is String && instruction.trim().isNotEmpty) {
-            steps.add(
-              RouteStep(
-                instruction: instruction.trim(),
-                distanceMeters: stepDistance,
-                durationSeconds: stepDuration,
-                maneuverType: maneuverType,
-              ),
-            );
+          final maneuverType = rawType is int
+              ? rawType
+              : (rawType is num && rawType.isFinite ? rawType.toInt() : null);
+
+          final rawName = step['name'];
+          final trimmedName = rawName is String ? rawName.trim() : '';
+          final streetName = (trimmedName.isNotEmpty && trimmedName != '-')
+              ? trimmedName
+              : null;
+
+          final rawExit = step['exit_number'];
+          final exitNumber = rawExit is int && rawExit > 0
+              ? rawExit
+              : (rawExit is num && rawExit.isFinite && rawExit > 0
+                    ? rawExit.toInt()
+                    : null);
+
+          int? startWayPointIndex;
+          int? endWayPointIndex;
+          final rawWayPoints = step['way_points'];
+          if (rawWayPoints is List && rawWayPoints.length == 2) {
+            final start = _toIntIndex(rawWayPoints[0]);
+            final end = _toIntIndex(rawWayPoints[1]);
+            if (start != null &&
+                end != null &&
+                start >= 0 &&
+                end >= start &&
+                end < geometry.length &&
+                start >= lastEndIndex) {
+              startWayPointIndex = start;
+              endWayPointIndex = end;
+              lastEndIndex = end;
+            }
           }
+
+          steps.add(
+            RouteStep(
+              instruction: instruction.trim(),
+              distanceMeters: stepDistance,
+              durationSeconds: stepDuration,
+              maneuverType: maneuverType,
+              startWayPointIndex: startWayPointIndex,
+              endWayPointIndex: endWayPointIndex,
+              streetName: streetName,
+              exitNumber: exitNumber,
+            ),
+          );
         }
       }
     }
@@ -277,6 +316,16 @@ class OpenRouteServiceRoutingGateway implements RoutingGateway {
       attribution: attributionText,
       httpStatusCode: statusCode,
     );
+  }
+
+  int? _toIntIndex(Object? value) {
+    if (value is int) {
+      return value;
+    }
+    if (value is num && value.isFinite && value == value.toInt()) {
+      return value.toInt();
+    }
+    return null;
   }
 
   double? _toFiniteDouble(Object? value) {

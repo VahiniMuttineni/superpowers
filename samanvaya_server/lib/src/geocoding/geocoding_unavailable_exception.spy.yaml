@@ -1,0 +1,7 @@
+### Serializable error raised when upstream geocoding is unconfigured or unavailable.
+exception: GeocodingUnavailableException
+fields:
+  ### Opaque category (for example: unconfigured, timeout, upstream_error).
+  reason: String
+  ### Safe, user-facing message (never contains API keys or upstream bodies).
+  message: String

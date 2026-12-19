@@ -2,18 +2,24 @@ import 'package:flutter/foundation.dart';
 // Serverpod's Flutter packages still build on package:flutter/material.dart.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 
 import '../../../app/theme/accessibility_theme_extension.dart';
+import '../../../client.dart' as app_client;
 import '../../../core/services/app_shell_contract.dart';
+import '../../../core/services/destination_search_service.dart';
 import '../../../core/services/preferences_service.dart';
+import '../../../core/services/routing_service.dart';
 import '../../../core/services/speech_coordinator.dart';
 import '../../../shared/widgets/samanvaya_editorial.dart';
 import '../models/environmental_state.dart';
 import '../models/location_models.dart';
 import '../providers/environmental_controller.dart';
+import '../providers/navigation_controller.dart';
 import '../services/geolocator_location_service.dart';
 import '../services/location_service.dart';
 import '../services/motion_sensor_service.dart';
+import '../services/navigation_position_stream.dart';
 import '../services/open_meteo_weather_service.dart';
 import '../services/sensors_plus_motion_service.dart';
 import '../services/weather_service.dart';
@@ -34,6 +40,10 @@ class EnvironmentalScreen extends StatefulWidget {
     this.showMockControls = true,
     this.useLiveServices = false,
     this.speechCoordinator,
+    this.mapTileProvider,
+    this.navigationController,
+    this.routingService,
+    this.destinationSearchService,
   });
 
   /// Optional external controller (primarily for tests or parent wiring).
@@ -49,22 +59,40 @@ class EnvironmentalScreen extends StatefulWidget {
   /// Optional external speech coordinator override (primarily for tests).
   final SpeechCoordinator? speechCoordinator;
 
+  /// Optional tile provider override forwarded to the interactive GPS map.
+  final TileProvider? mapTileProvider;
+
+  /// Optional externally owned navigation controller (primarily for tests).
+  final NavigationController? navigationController;
+
+  /// Optional routing service override (used when [navigationController] is null).
+  final RoutingService? routingService;
+
+  /// Optional destination search service override (used when [navigationController] is null).
+  final DestinationSearchService? destinationSearchService;
+
   @override
   State<EnvironmentalScreen> createState() => _EnvironmentalScreenState();
 }
 
 class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
   EnvironmentalController? _ownedController;
+  NavigationController? _ownedNavigationController;
   OpenMeteoWeatherService? _ownedOpenMeteo;
+  LocationService? _locationServiceForNav;
   MockWeatherScenario _selectedScenario = MockWeatherScenario.pleasant;
   LocationPermissionState _selectedPermission = LocationPermissionState.granted;
   SpeechCoordinator? _speechCoordinator;
   ValueListenable<PreferencesState>? _boundPreferencesState;
   bool _isSpeakingStatus = false;
   String? _speechNotice;
+  bool _navInitialized = false;
 
   EnvironmentalController get _controller =>
       widget.controller ?? _ownedController!;
+
+  NavigationController? get _navigationController =>
+      widget.navigationController ?? _ownedNavigationController;
 
   @override
   void didChangeDependencies() {
@@ -74,12 +102,72 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
         ?.dependencies;
     _speechCoordinator = widget.speechCoordinator ?? deps?.speechCoordinator;
 
+    if (!_navInitialized) {
+      _navInitialized = true;
+      if (widget.navigationController == null) {
+        final RoutingService resolvedRouting;
+        final DestinationSearchService resolvedSearch;
+        final NavigationPositionStream? resolvedStream;
+        if (widget.useLiveServices) {
+          resolvedRouting =
+              widget.routingService ?? _createLiveRoutingService();
+          resolvedSearch =
+              widget.destinationSearchService ??
+              _createLiveDestinationSearchService();
+          resolvedStream = const GeolocatorNavigationPositionStream();
+        } else {
+          resolvedRouting = widget.routingService ?? MockRoutingService();
+          resolvedSearch =
+              widget.destinationSearchService ?? MockDestinationSearchService();
+          resolvedStream = null;
+        }
+        _ownedNavigationController = NavigationController(
+          locationService: _locationServiceForNav ?? MockLocationService(),
+          destinationSearchService: resolvedSearch,
+          routingService: resolvedRouting,
+          positionStream: resolvedStream,
+          speechCoordinator: _speechCoordinator,
+          audioAlertsEnabled:
+              deps?.preferencesService.state.value.current.audioAlertsEnabled ??
+              true,
+        );
+      }
+    }
+
     final nextPrefs = deps?.preferencesService.state;
     if (!identical(_boundPreferencesState, nextPrefs)) {
       _boundPreferencesState?.removeListener(_syncAlertPreferences);
       _boundPreferencesState = nextPrefs;
       _boundPreferencesState?.addListener(_syncAlertPreferences);
       _syncAlertPreferences();
+    }
+  }
+
+  RoutingService _createLiveRoutingService() {
+    try {
+      return ServerpodRoutingService.fromClient(client: app_client.client);
+    } on Error {
+      return _UnconfiguredRoutingService();
+    }
+  }
+
+  DestinationSearchService _createLiveDestinationSearchService() {
+    try {
+      return ServerpodDestinationSearchService.fromClient(
+        client: app_client.client,
+        focusLocationProvider: () {
+          final loc = _controller.state.location;
+          if (loc == null || !loc.hasValidCoordinates) {
+            return null;
+          }
+          return GeoCoordinate(
+            latitude: loc.latitude,
+            longitude: loc.longitude,
+          );
+        },
+      );
+    } on Error {
+      return const UnconfiguredDestinationSearchService();
     }
   }
 
@@ -94,6 +182,7 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
       visualAlertsEnabled: draft.visualAlertsEnabled,
       sensoryFriendlyMode: draft.sensoryFriendlyMode,
     );
+    _navigationController?.updateAudioAlertsEnabled(draft.audioAlertsEnabled);
   }
 
   Future<void> _readStatusAloud(EnvironmentalState state) async {
@@ -146,15 +235,19 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
     super.initState();
     if (widget.controller == null) {
       if (widget.useLiveServices) {
+        final location = GeolocatorLocationService();
+        _locationServiceForNav = location;
         _ownedOpenMeteo = OpenMeteoWeatherService();
         _ownedController = EnvironmentalController(
-          locationService: GeolocatorLocationService(),
+          locationService: location,
           weatherService: _ownedOpenMeteo!,
           motionSensorService: SensorsPlusMotionService(),
         );
       } else {
+        final location = MockLocationService();
+        _locationServiceForNav = location;
         _ownedController = EnvironmentalController(
-          locationService: MockLocationService(),
+          locationService: location,
           weatherService: MockWeatherService(),
           motionSensorService: MockMotionSensorService(),
         );
@@ -166,6 +259,7 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
   @override
   void dispose() {
     _boundPreferencesState?.removeListener(_syncAlertPreferences);
+    _ownedNavigationController?.dispose();
     _speechCoordinator?.stopForOwner(SpeechOwner.environmental);
     _ownedController?.dispose();
     _ownedOpenMeteo?.dispose();
@@ -472,6 +566,13 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
           onReadStatusAloud: () => _readStatusAloud(state),
           onStopSpeech: _stopStatusSpeech,
           onRefresh: _controller.refresh,
+          mapTileProvider: widget.mapTileProvider,
+          navigationController: _navigationController,
+          onUseCurrentLocation: () async {
+            await _navigationController?.useCurrentLocationAsSource(
+              knownLocation: state.location,
+            );
+          },
         );
         final weatherCard = report != null
             ? WeatherSummaryCard(
@@ -731,6 +832,23 @@ class _StatusMessageCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _UnconfiguredRoutingService implements RoutingService {
+  @override
+  Future<ComputedRoute> computeRoute({
+    required GeoCoordinate origin,
+    required GeoCoordinate destination,
+    required RoutingMode mode,
+    String language = 'en',
+  }) async {
+    throw const RoutingUnavailableError(
+      reason: 'unconfigured',
+      message:
+          'Routing server client is not initialized yet. Launch the full app '
+          'or use mock preview mode to test routing.',
     );
   }
 }
