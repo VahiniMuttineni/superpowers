@@ -23,6 +23,9 @@ class MobileAvatarStageTransport implements AvatarStageTransport {
   bool _disposed = false;
 
   @override
+  bool get isSupported => WebViewPlatform.instance != null;
+
+  @override
   Stream<AvatarStageEvent> get events => _events.stream;
 
   @override
@@ -126,10 +129,17 @@ class MobileAvatarStageTransport implements AvatarStageTransport {
     if (_disposed || controller == null) {
       return;
     }
-    final escapedJson = jsonEncode(command.toJsonString());
-    await controller.runJavaScript(
-      'window.SamanvayaAvatarStage && window.SamanvayaAvatarStage.handleCommand($escapedJson);',
-    );
+    try {
+      final escapedJson = jsonEncode(command.toJsonString());
+      await controller.runJavaScript(
+        'window.SamanvayaAvatarStage && window.SamanvayaAvatarStage.handleCommand($escapedJson);',
+      );
+    } catch (e) {
+      _emitError(
+        'webview_command_failed',
+        'Failed to deliver "${command.type.name}" command to WebView: $e',
+      );
+    }
   }
 
   void _emitError(String code, String message) {

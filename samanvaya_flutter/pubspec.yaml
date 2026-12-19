@@ -82,6 +82,10 @@ flutter:
   # https://flutter.dev/assets-and-images/#from-packages
   assets:
     - assets/config.json
+    - assets/avatar/avatar_stage.html
+    - assets/avatar/samanvaya_office_man_cc0.glb
+    - assets/avatar/vendor/three.min.js
+    - assets/avatar/vendor/GLTFLoader.js
 
   # To add custom fonts to your application, add a fonts section here,
   # in this "flutter" section. Each entry in this list should have a

@@ -10,6 +10,7 @@ import 'avatar_bone_mapper.dart';
 import 'avatar_bridge_protocol.dart';
 import 'avatar_stage_html.dart';
 import 'avatar_stage_transport.dart';
+import 'humanoid_avatar_config.dart';
 import 'sign_avatar_renderer_adapter.dart';
 import 'sign_communication_exceptions.dart';
 import 'temporary_humanoid_glb_fixture.dart';
@@ -21,12 +22,15 @@ class WebViewAvatarRendererAdapter implements SignAvatarRendererAdapter {
     AvatarStageTransport? transport,
     this._assetBundle,
     this.boneMapper = const AvatarBoneMapper(),
-    this.commandTimeout = const Duration(seconds: 10),
+    this.commandTimeout = const Duration(seconds: 15),
     this.allowTemporaryFixtureFallback = true,
     this.allowEmbeddedHtmlFallback = true,
-    this.stageHtmlAssetPath = 'assets/avatar/avatar_stage.html',
-    this.threeJsAssetPath = 'assets/avatar/vendor/three.min.js',
-    this.gltfLoaderAssetPath = 'assets/avatar/vendor/GLTFLoader.js',
+    this.inlineBase64ThresholdBytes = 256 * 1024,
+    this.avatarChunkSizeBytes = 96 * 1024,
+    this.avatarUrl,
+    this.stageHtmlAssetPath = HumanoidAvatarAssets.stageHtmlAssetPath,
+    this.threeJsAssetPath = HumanoidAvatarAssets.threeJsAssetPath,
+    this.gltfLoaderAssetPath = HumanoidAvatarAssets.gltfLoaderAssetPath,
   }) : _transport = transport ?? createPlatformAvatarStageTransport();
 
   final AvatarStageTransport _transport;
@@ -35,6 +39,9 @@ class WebViewAvatarRendererAdapter implements SignAvatarRendererAdapter {
   final Duration commandTimeout;
   final bool allowTemporaryFixtureFallback;
   final bool allowEmbeddedHtmlFallback;
+  final int inlineBase64ThresholdBytes;
+  final int avatarChunkSizeBytes;
+  final String? avatarUrl;
   final String stageHtmlAssetPath;
   final String threeJsAssetPath;
   final String gltfLoaderAssetPath;
@@ -81,7 +88,19 @@ class WebViewAvatarRendererAdapter implements SignAvatarRendererAdapter {
       ),
     );
 
-    final avatarBytes = await _loadAvatarBytes(avatarAssetPath);
+    if (!_transport.isSupported) {
+      throw const SignCommunicationServiceException(
+        'Embedded 3D avatar WebView is unavailable on this platform.',
+        isUnavailable: true,
+      );
+    }
+
+    final resolvedAvatarUrl = avatarUrl?.trim();
+    final useDirectUrl =
+        resolvedAvatarUrl != null && resolvedAvatarUrl.isNotEmpty;
+    final avatarBytes = useDirectUrl
+        ? null
+        : await _loadAvatarBytes(avatarAssetPath);
     final htmlContent = await _loadStageHtml();
     final threeJsSource = await _tryLoadOptionalTextAsset(threeJsAssetPath);
     final gltfLoaderSource = await _tryLoadOptionalTextAsset(
@@ -114,15 +133,38 @@ class WebViewAvatarRendererAdapter implements SignAvatarRendererAdapter {
       return initCompleter.future;
     }
 
-    if (!initCompleter.isCompleted) {
-      await _transport.sendCommand(
-        AvatarStageCommand(AvatarStageCommandType.init, {
-          'avatarBase64': base64Encode(avatarBytes),
-          'defaultPose': defaultPose.toJson(),
-          'highContrast': _highContrast,
-          'reduceMotion': _reduceMotion,
-        }),
-      );
+    if (!initCompleter.isCompleted && !_isDisposed) {
+      if (useDirectUrl) {
+        await _transport.sendCommand(
+          AvatarStageCommand(AvatarStageCommandType.init, {
+            'avatarUrl': resolvedAvatarUrl,
+            'defaultPose': defaultPose.toJson(),
+            'highContrast': _highContrast,
+            'reduceMotion': _reduceMotion,
+          }),
+        );
+      } else if (avatarBytes!.length > inlineBase64ThresholdBytes) {
+        await _uploadAvatarInChunks(avatarBytes, initCompleter);
+        if (!initCompleter.isCompleted && !_isDisposed) {
+          await _transport.sendCommand(
+            AvatarStageCommand(AvatarStageCommandType.init, {
+              'useUploadedAvatar': true,
+              'defaultPose': defaultPose.toJson(),
+              'highContrast': _highContrast,
+              'reduceMotion': _reduceMotion,
+            }),
+          );
+        }
+      } else {
+        await _transport.sendCommand(
+          AvatarStageCommand(AvatarStageCommandType.init, {
+            'avatarBase64': base64Encode(avatarBytes),
+            'defaultPose': defaultPose.toJson(),
+            'highContrast': _highContrast,
+            'reduceMotion': _reduceMotion,
+          }),
+        );
+      }
     }
 
     try {
@@ -245,6 +287,51 @@ class WebViewAvatarRendererAdapter implements SignAvatarRendererAdapter {
       await _transport.sendCommand(
         AvatarStageCommand(AvatarStageCommandType.setHighContrast, {
           'enabled': enabled,
+        }),
+      );
+    }
+  }
+
+  /// Optional camera framing switch (`default`, `fullBody`, `handsCloseup`).
+  Future<void> setCameraView(String mode) async {
+    if (_isReady && !_isDisposed) {
+      await _transport.sendCommand(
+        AvatarStageCommand(AvatarStageCommandType.setCameraView, {
+          'mode': mode,
+        }),
+      );
+    }
+  }
+
+  Future<void> _uploadAvatarInChunks(
+    Uint8List avatarBytes,
+    Completer<void> initCompleter,
+  ) async {
+    final chunkSize = avatarChunkSizeBytes > 0
+        ? avatarChunkSizeBytes
+        : 96 * 1024;
+    final totalChunks = (avatarBytes.length + chunkSize - 1) ~/ chunkSize;
+
+    await _transport.sendCommand(
+      AvatarStageCommand(AvatarStageCommandType.avatarChunkStart, {
+        'totalChunks': totalChunks,
+        'totalBytes': avatarBytes.length,
+      }),
+    );
+
+    for (var i = 0; i < totalChunks; i++) {
+      if (_isDisposed || initCompleter.isCompleted) {
+        return;
+      }
+      final start = i * chunkSize;
+      final end = (start + chunkSize) < avatarBytes.length
+          ? start + chunkSize
+          : avatarBytes.length;
+      final slice = Uint8List.sublistView(avatarBytes, start, end);
+      await _transport.sendCommand(
+        AvatarStageCommand(AvatarStageCommandType.avatarChunk, {
+          'index': i,
+          'data': base64Encode(slice),
         }),
       );
     }

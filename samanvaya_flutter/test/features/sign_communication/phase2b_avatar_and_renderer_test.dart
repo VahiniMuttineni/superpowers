@@ -319,7 +319,7 @@ void main() {
 
         expect(renderer.playedClipIds, ['HOME', 'YOU']);
         expect(renderer.callLog, [
-          'initialize:${TemporaryHumanoidGlbFixture.assetPath}',
+          'initialize:${HumanoidAvatarAssets.realisticAvatarPath}',
           'applyDefaultPose:DEFAULT_POSE',
           'stop',
           'resetToNeutral:DEFAULT_POSE',

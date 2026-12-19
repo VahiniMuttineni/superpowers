@@ -16,6 +16,7 @@ export 'services/avatar_stage_transport.dart';
 export 'services/bundled_text_to_sign_service.dart';
 export 'services/communication_tts_service.dart';
 export 'services/coordinated_communication_tts_service.dart';
+export 'services/humanoid_avatar_config.dart';
 export 'services/isl_animation_loader.dart';
 export 'services/isl_vocabulary.dart';
 export 'services/keyframed_sign_avatar_service.dart';

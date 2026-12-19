@@ -27,6 +27,9 @@ class WebAvatarStageTransport implements AvatarStageTransport {
   bool _disposed = false;
 
   @override
+  bool get isSupported => true;
+
+  @override
   Stream<AvatarStageEvent> get events => _events.stream;
 
   @override

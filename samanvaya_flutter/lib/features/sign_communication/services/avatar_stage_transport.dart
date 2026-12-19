@@ -10,6 +10,8 @@ import 'avatar_stage_transport_stub.dart'
 /// Bidirectional transport hosting the Three.js HTML stage across Flutter Web
 /// (`package:web` iframe) and mobile/macOS (`webview_flutter`).
 abstract interface class AvatarStageTransport {
+  bool get isSupported;
+
   Stream<AvatarStageEvent> get events;
 
   Widget? buildView({Key? key});
