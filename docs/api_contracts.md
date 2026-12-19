@@ -1,8 +1,8 @@
 # API & Service Contracts — Samanvaya
 
-> **Status:** Stage 4.4 Official Hybrid Integration Contracts (branch: `integration`).
+> **Status:** Stage 5.2 Shared Core Interfaces & Mocks Implemented (branch: `integration`).
 >
-> Only the baseline Serverpod endpoints exist in code today. All planned Serverpod endpoints, local Dart interfaces, and external provider contracts below are documentation specifications — **no feature code or AI models are implemented yet.**
+> Member 1's shared Flutter interfaces, in-memory mocks, and DI container are implemented in `samanvaya_flutter/lib/core/`. Serverpod backend endpoints (`UserPreferencesEndpoint`, `QuickPhraseEndpoint`) and feature modules are **not** implemented yet. Requesting `AppConfig(useMockServices: false)` throws `UnimplementedError` instead of silently falling back to mocks.
 
 ## 1. Contract Classification Legend
 
@@ -80,10 +80,10 @@ Existing DTO: `Greeting` (`samanvaya_server/lib/src/greetings/greeting.spy.yaml`
 - **Permissions / offline:** No device permissions. Offline/guest reads default starter phrases + local edits via `QuickPhraseService`.
 - **Mock:** `MockQuickPhraseService` seeded with starter English AAC phrases.
 
-### 3.4 Shared `PreferencesService` & DI Contract (Local Dart Interface)
+### 3.4 Shared `PreferencesService` & DI Contract (Implemented — Local Dart Interface)
 - **Kind:** Local Dart interface (`samanvaya_flutter/lib/core/services/preferences_service.dart`)
 - **Owner:** Member 1 | **Consumers:** Member 4 (editor UI & theme), Member 2 (alert/TTS flags), Member 3 (caption/TTS flags)
-- **Proposed Dart interface:**
+- **Implemented Dart interface:**
   ```dart
   abstract interface class PreferencesService {
     ValueListenable<PreferencesState> get state;
@@ -93,13 +93,20 @@ Existing DTO: `Greeting` (`samanvaya_server/lib/src/greetings/greeting.spy.yaml`
     Future<void> resetToDefaults();
     Future<void> syncWithServer();
     bool wouldDisableAllAlerts(UserPreferencesDraft draft);
+    void dispose();
   }
   ```
-- **Models:** `UserPreferencesDraft` (immutable value object mirroring all editable fields), `PreferencesState` (`current`, `baseServerVersion?`, `isDirty`, `isSyncing`, `conflictServerCopy?`, `errorMessage?`).
+- **Models:** `UserPreferencesDraft` (editable fields), `UserPreferencesSnapshot` (temporary client snapshot until Stage 5 generated `UserPreferences` model lands), `PreferencesState` (`current`, `baseServerVersion?`, `isDirty`, `isSyncing`, `conflictServerCopy?`, `errorMessage?`), `PreferencesValidation`, `PreferencesValidationException`.
 - **Validation / errors:** Clamps/validates locally before writing cache; preserves `isDirty = true` on network error; exposes `conflictServerCopy` without dropping local edits.
-- **Permissions / offline:** None. 100% offline-first (evaluating `shared_preferences`).
-- **Mock:** `MockPreferencesService` (in-memory, instant updates, simulated conflict toggle for tests).
-- **DI contract:** Member 1 constructs shared service instances (and mock vs. real flags) in `main.dart` bootstrap and passes them into Member 4's app shell via a clean `AppDependencies` container object (`lib/core/config/app_dependencies.dart`).
+- **Lifecycle:** Always call `dispose()` (or `AppDependencies.dispose()`) during teardown/tests to release `ValueNotifier` resources.
+- **Permissions / offline:** None. 100% offline-first.
+- **Mock (implemented):** `MockPreferencesService` is **in-memory only** (does not persist across restarts) and exposes `simulateOffline` and `simulateRemoteServerUpdate(...)` for tests.
+- **DI & shell contract (implemented):**
+  - `AppConfig` (`lib/core/config/app_config.dart`) — defaults `useMockServices: true`, `defaultLocale: 'en'`.
+  - `AppDependencies` (`lib/core/config/app_dependencies.dart`) — holds `preferencesService`, `quickPhraseService`, `accessibilityProfileService`, `isMockMode`, `AppDependencies.mock(...)`, `initializeForBootstrap(...)`, and `dispose()`. **Real backend mode is not implemented yet;** `useMockServices: false` throws `UnimplementedError`.
+  - `AppShellBuilder` & `AppDependenciesScope` (`lib/core/services/app_shell_contract.dart`) — bootstrap integration contract for Member 4's application shell.
+
+> Note: `QuickPhraseService` (`lib/core/services/quick_phrase_service.dart`, with `dispose()`) and `AccessibilityProfileService` (`lib/core/services/accessibility_profile_service.dart`) are also implemented with in-memory mocks (`MockQuickPhraseService`, `MockAccessibilityProfileService`).
 
 ---
 
@@ -381,6 +388,7 @@ All local feature controllers expose four explicit states:
     Future<QuickPhraseItem> add(QuickPhraseDraft draft);
     Future<QuickPhraseItem> update(int id, QuickPhraseDraft draft);
     Future<void> remove(int id);
+    void dispose();
   }
   ```
 - **Models:** `QuickPhraseItem` (`id: int`, `label`, `phraseText`, `category`, `locale`, `sortOrder`, `isFavorite`, `isSynced: bool`), `QuickPhraseDraft`.

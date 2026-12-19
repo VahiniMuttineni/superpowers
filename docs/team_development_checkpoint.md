@@ -2,7 +2,7 @@
 
 > **Connect Every Sense, Empower Every Ability.**
 >
-> **Status:** Stage 4.4 Checkpoint 1 Plan (branch: `integration`). No code, migrations, dependencies, or folder renames have been executed yet.
+> **Status:** Stage 5.2 Shared Core Services Implemented (branch: `integration`). Member 1's shared interfaces, in-memory mocks, DI container, and `AppDependenciesScope` shell contract are complete and tested. Real Serverpod backend mode, database migrations, navigation, theme, and feature screens are **not** implemented yet.
 
 ## 1. Required Tool Versions
 
@@ -52,12 +52,13 @@ Check out **only** your assigned branch:
 **Goal:** Every member works independently using mocks — **no database migration or Serverpod Cloud deployment required before parallel development starts.**
 
 ### Member 1 Deliverables (`integration`)
-1. `lib/core/config/app_dependencies.dart` — DI container holding shared services (`PreferencesService`, `QuickPhraseService`, `AccessibilityProfileService`).
-2. `lib/core/services/preferences_service.dart` + `mock_preferences_service.dart` — offline-first interface & mock (includes `sensoryFriendlyMode`, `simplifiedLayout`, `version`, conflict simulation, all-alerts warning helper).
-3. `lib/core/services/quick_phrase_service.dart` + `mock_quick_phrase_service.dart` — abstract interface & starter English mock phrases.
-4. `lib/core/services/accessibility_profile_service.dart` + `mock_accessibility_profile_service.dart` — guest/profile facade.
-5. `lib/main.dart` — minimal bootstrap creating `AppDependencies` (mock-capable) and passing it to Member 4's `SamanvayaHomeShell`.
-6. *(Stage 5 follow-up, non-blocking for Checkpoint 1)*: `user_preferences.spy.yaml`, `quick_phrase.spy.yaml`, endpoints, and migration.
+1. [x] `lib/core/config/app_config.dart` & `lib/core/config/app_dependencies.dart` — DI container (`initializeForBootstrap` defaults to mock mode and throws `UnimplementedError` when `useMockServices: false` until real backend adapters exist; includes `dispose()`).
+2. [x] `lib/core/services/preferences_service.dart` & `mock_preferences_service.dart` — offline-first interface & **in-memory** mock (includes `sensoryFriendlyMode`, `simplifiedLayout`, `version`, `simulateRemoteServerUpdate(...)`, conflict-preserving `resolveConflict`, `wouldDisableAllAlerts`, and `dispose()`).
+3. [x] `lib/core/services/quick_phrase_service.dart` & `mock_quick_phrase_service.dart` — abstract interface & **in-memory** mock seeded with 6 English starter AAC phrases (includes validation, ordering, `100`-phrase cap, and `dispose()`).
+4. [x] `lib/core/services/accessibility_profile_service.dart` & `mock_accessibility_profile_service.dart` — guest/profile facade & **in-memory** mock.
+5. [x] `lib/core/services/app_shell_contract.dart` — `AppShellBuilder` typedef & `AppDependenciesScope` (`InheritedWidget`) ready for Member 4's `SamanvayaHomeShell`.
+6. [ ] `lib/main.dart` wiring *(once Member 4 delivers `SamanvayaHomeShell`)*.
+7. [ ] *(Stage 5 backend follow-up, non-blocking for Checkpoint 1)*: `user_preferences.spy.yaml`, `quick_phrase.spy.yaml`, endpoints, real Serverpod-backed adapters, and migration.
 
 ### Member 2 Deliverables (`feature/member-2`)
 1. `BlindAssistanceScreen` placeholder entry screen (renders accessible layout with `loading`/`success`/`error`/`unavailable` preview states).
@@ -117,7 +118,8 @@ Open PRs into **`integration`** (never directly to `main`). Keep PRs small, scop
 ## 8. Checkpoint 1 Acceptance Criteria
 
 - [x] Coordinated folder migration executed cleanly via `git mv` (zero duplicate files).
-- [ ] All stub screens, service interfaces, mocks, `AppRoutes`, `AppTheme`, and `SamanvayaHomeShell` compile with `dart analyze` (`No issues found!`) and `dart format --output=none --set-exit-if-changed .`.
+- [x] Shared core interfaces, in-memory mocks, DI container, and `AppDependenciesScope` compile with `dart analyze` (`No issues found!`) and pass unit tests (`22/22`).
+- [ ] All stub screens, feature service interfaces, mocks, `AppRoutes`, `AppTheme`, and `SamanvayaHomeShell` compile cleanly.
 - [ ] App launches in guest mode and navigates between all feature routes without an active backend migration or cloud deployment.
 - [ ] Every member has pulled Checkpoint 1 from `origin/integration` onto their feature branch.
 - [ ] Environmental sound recognition scope decision is recorded before Member 3 commits to it.

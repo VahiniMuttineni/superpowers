@@ -31,13 +31,26 @@ Rules:
 
 ## 3. Developing Independently with Mocks (No DB or Cloud Required)
 
-Every feature integrates via abstract interfaces and works immediately with mocks:
-- `MockPreferencesService` & `MockQuickPhraseService` & `MockAccessibilityProfileService` (Member 1)
-- `MockCameraService`, `MockObjectDetectionService`, `MockOcrService`, `MockAnnouncementService`, `MockHapticFeedbackService` (Member 2)
-- `MockSpeechToTextService`, `MockCommunicationTtsService`, `MockSignRecognitionService`, `MockTextToSignService`, `MockSignAvatarService` (Member 3)
-- `MockLocationService`, `MockWeatherService`, `MockMotionSensorService`, `MockVisualScheduleService` (Member 4)
+Member 1's shared mock services are **implemented and in-memory** (data resets on app restart). Real Serverpod-backed mode is **not** implemented yet — passing `AppConfig(useMockServices: false)` (or `--dart-define=USE_MOCK_SERVICES=false`) throws `UnimplementedError` instead of silently falling back to mocks.
 
-Database migrations and Serverpod Cloud deployment are **not** required before Checkpoint 1 parallel feature development begins.
+```dart
+final deps = await AppDependencies.initializeForBootstrap(); // default mock mode
+addTearDown(deps.dispose); // releases ValueNotifiers in tests
+
+AppDependenciesScope(
+  dependencies: deps,
+  child: YourShellOrFeature(),
+);
+
+// Inside descendants:
+final prefs = AppDependenciesScope.of(context).preferencesService;
+final phrases = AppDependenciesScope.of(context).quickPhraseService;
+final profile = AppDependenciesScope.of(context).accessibilityProfileService;
+```
+
+- Always call `dispose()` on `AppDependencies`, `PreferencesService`, and `QuickPhraseService` when tearing down owned instances.
+- Use feature mocks (`MockCameraService`, `MockObjectDetectionService`, `MockOcrService`, `MockAnnouncementService`, `MockHapticFeedbackService`, `MockSpeechToTextService`, `MockCommunicationTtsService`, `MockSignRecognitionService`, `MockTextToSignService`, `MockSignAvatarService`, `MockLocationService`, `MockWeatherService`, `MockMotionSensorService`, `MockVisualScheduleService`) until real plugins/models are approved.
+- Database migrations and Serverpod Cloud deployment are **not** required before Checkpoint 1 parallel feature development begins.
 
 ## 4. `UserPreferences` Optimistic Concurrency Sync
 
