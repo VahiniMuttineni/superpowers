@@ -39,12 +39,40 @@ class RouteInstruction {
     required this.distanceMeters,
     required this.durationSeconds,
     this.maneuverType,
+    this.startWayPointIndex,
+    this.endWayPointIndex,
+    this.streetName,
+    this.exitNumber,
   });
 
   final String instruction;
   final double distanceMeters;
   final double durationSeconds;
   final int? maneuverType;
+
+  /// Optional inclusive start index into [ComputedRoute.geometry].
+  final int? startWayPointIndex;
+
+  /// Optional inclusive end index into [ComputedRoute.geometry].
+  final int? endWayPointIndex;
+
+  /// Optional street or walkway name reported by the provider.
+  final String? streetName;
+
+  /// Optional roundabout exit number reported by the provider.
+  final int? exitNumber;
+
+  /// Whether this instruction has valid, in-bounds geometry indices for
+  /// [geometryLength].
+  bool hasValidIndicesFor(int geometryLength) {
+    final start = startWayPointIndex;
+    final end = endWayPointIndex;
+    return start != null &&
+        end != null &&
+        start >= 0 &&
+        end >= start &&
+        end < geometryLength;
+  }
 }
 
 /// Ephemeral calculated route returned by [RoutingService].
@@ -81,6 +109,25 @@ class ComputedRoute {
 
   /// `true` only when produced by [MockRoutingService] for tests/preview.
   final bool isMockData;
+
+  /// `true` only when [geometry] has at least 2 points, [steps] is non-empty,
+  /// and every step carries valid, monotonically ordered waypoint indices.
+  bool get hasVerifiedManeuverGeometry {
+    if (geometry.length < 2 || steps.isEmpty) {
+      return false;
+    }
+    var lastEnd = 0;
+    for (final step in steps) {
+      if (!step.hasValidIndicesFor(geometry.length)) {
+        return false;
+      }
+      if (step.startWayPointIndex! < lastEnd) {
+        return false;
+      }
+      lastEnd = step.endWayPointIndex!;
+    }
+    return true;
+  }
 }
 
 /// Raised when routing inputs fail validation.
@@ -230,6 +277,10 @@ class ServerpodRoutingService implements RoutingService {
                 distanceMeters: step.distanceMeters,
                 durationSeconds: step.durationSeconds,
                 maneuverType: step.maneuverType,
+                startWayPointIndex: step.startWayPointIndex,
+                endWayPointIndex: step.endWayPointIndex,
+                streetName: step.streetName,
+                exitNumber: step.exitNumber,
               ),
             )
             .toList(growable: false),
@@ -318,12 +369,17 @@ class MockRoutingService implements RoutingService {
           distanceMeters: 225,
           durationSeconds: 170,
           maneuverType: 11,
+          startWayPointIndex: 0,
+          endWayPointIndex: 1,
+          streetName: 'Mock Walkway',
         ),
         RouteInstruction(
           instruction: 'Mock step 2: Arrive at destination on the right.',
           distanceMeters: 225,
           durationSeconds: 170,
           maneuverType: 10,
+          startWayPointIndex: 1,
+          endWayPointIndex: 2,
         ),
       ],
       provider: 'mock',

@@ -1,0 +1,15 @@
+### Single ephemeral geocoding search candidate (non-table DTO; never persisted).
+class: GeocodingPlace
+fields:
+  ### Concise place or venue name.
+  name: String
+  ### Formatted full address or label from the provider.
+  formattedAddress: String
+  ### Latitude in decimal degrees (-90..90).
+  latitude: double
+  ### Longitude in decimal degrees (-180..180).
+  longitude: double
+  ### Provider identifier (for example: openrouteservice_pelias).
+  provider: String
+  ### Mandatory attribution text required by the provider license.
+  attribution: String

@@ -9,3 +9,11 @@ fields:
   durationSeconds: double
   ### Optional provider maneuver type code.
   maneuverType: int?
+  ### Optional inclusive start index into RouteResponse.geometry (ORS way_points[0]).
+  startWayPointIndex: int?
+  ### Optional inclusive end index into RouteResponse.geometry (ORS way_points[1]).
+  endWayPointIndex: int?
+  ### Optional street or path name reported by the provider.
+  streetName: String?
+  ### Optional roundabout exit number reported by the provider.
+  exitNumber: int?

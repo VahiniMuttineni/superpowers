@@ -35,6 +35,8 @@ class NavigationController extends ChangeNotifier {
     this.offRouteSustainedFixes = 3,
     this.rerouteCooldown = const Duration(seconds: 30),
     this.arrivalThresholdMeters = 20.0,
+    this.advanceAnnouncementDistanceMeters = 100.0,
+    this.immediateAnnouncementDistanceMeters = 25.0,
     bool audioAlertsEnabled = true,
   }) : _clock = clock ?? (() => DateTime.now().toUtc()),
        _state = NavigationState(audioAlertsEnabled: audioAlertsEnabled);
@@ -52,10 +54,14 @@ class NavigationController extends ChangeNotifier {
   final int offRouteSustainedFixes;
   final Duration rerouteCooldown;
   final double arrivalThresholdMeters;
+  final double advanceAnnouncementDistanceMeters;
+  final double immediateAnnouncementDistanceMeters;
 
   NavigationState _state;
   StreamSubscription<LocationSnapshot>? _positionSubscription;
   int _consecutiveOffRouteFixes = 0;
+  int _currentSegmentIndex = 0;
+  final Set<String> _spokenStepAnnouncements = <String>{};
   DateTime? _lastRerouteAt;
   String? _lastAutoAnnouncementKey;
   int _routeRequestEpoch = 0;
@@ -353,6 +359,8 @@ class NavigationController extends ChangeNotifier {
         return false;
       }
       _consecutiveOffRouteFixes = 0;
+      _currentSegmentIndex = 0;
+      _spokenStepAnnouncements.clear();
       _emit(
         _state.copyWith(
           phase: isReroute
@@ -361,9 +369,13 @@ class NavigationController extends ChangeNotifier {
           route: route,
           currentStepIndex: 0,
           remainingDistanceMeters: route.distanceMeters,
+          clearDistanceToNextManeuver: true,
           clearOffRouteDistance: true,
           clearErrorMessage: true,
-          statusNotice: route.hasStepsWithoutMetadataNotice,
+          statusNotice: route.hasVerifiedManeuverGeometry
+              ? null
+              : route.hasStepsWithoutMetadataNotice,
+          clearStatusNotice: route.hasVerifiedManeuverGeometry,
         ),
       );
       if (isReroute) {
@@ -449,6 +461,8 @@ class NavigationController extends ChangeNotifier {
       return;
     }
     _consecutiveOffRouteFixes = 0;
+    _currentSegmentIndex = 0;
+    _spokenStepAnnouncements.clear();
     _lastAutoAnnouncementKey = null;
 
     _emit(
@@ -456,9 +470,13 @@ class NavigationController extends ChangeNotifier {
         phase: NavigationPhase.navigating,
         currentStepIndex: 0,
         remainingDistanceMeters: activeRoute.distanceMeters,
+        clearDistanceToNextManeuver: true,
         clearOffRouteDistance: true,
         clearErrorMessage: true,
-        statusNotice: missingManeuverMetadataNotice,
+        statusNotice: activeRoute.hasVerifiedManeuverGeometry
+            ? null
+            : missingManeuverMetadataNotice,
+        clearStatusNotice: activeRoute.hasVerifiedManeuverGeometry,
       ),
     );
 
@@ -585,12 +603,38 @@ class NavigationController extends ChangeNotifier {
       latitude: snapshot.latitude,
       longitude: snapshot.longitude,
     );
+    final hasMetadata = route.hasVerifiedManeuverGeometry;
+    final lastSegmentIndex = math.max(0, route.geometry.length - 2);
+
+    // Project onto a forward-biased segment window when navigating to prevent
+    // erroneous jumps across overlapping segments, intersections, or loops.
+    final windowStart = math.max(0, _currentSegmentIndex - 1);
+    final windowEnd = hasMetadata
+        ? _forwardWindowEnd(route, _state.currentStepIndex, lastSegmentIndex)
+        : math.min(lastSegmentIndex, _currentSegmentIndex + 6);
+    final forwardMatch = _nearestPointOnPolyline(
+      current,
+      route.geometry,
+      startSegment: windowStart,
+      endSegment: windowEnd,
+    );
+    // Use the global match only to verify true off-route vs loop progress.
+    final crossTrack = forwardMatch.distanceMeters <= offRouteThresholdMeters
+        ? forwardMatch
+        : _nearestPointOnPolyline(current, route.geometry);
+
     final destination = route.geometry.last;
     final distanceToDest = _haversineMeters(current, destination);
-    final crossTrack = _nearestPointOnPolyline(current, route.geometry);
+    final nearRouteEnd = hasMetadata
+        ? _state.currentStepIndex >= route.steps.length - 1 ||
+              forwardMatch.segmentIndex >= lastSegmentIndex
+        : forwardMatch.segmentIndex >= lastSegmentIndex;
 
-    if (distanceToDest <= arrivalThresholdMeters &&
-        crossTrack.distanceMeters <=
+    // Require BOTH reliable proximity AND forward progress near the route end
+    // so passing near the destination on a loop never triggers false arrival.
+    if (nearRouteEnd &&
+        distanceToDest <= arrivalThresholdMeters &&
+        forwardMatch.distanceMeters <=
             maxAcceptableAccuracyMeters + arrivalThresholdMeters) {
       _stopPositionStream();
       _emit(
@@ -598,6 +642,7 @@ class NavigationController extends ChangeNotifier {
           phase: NavigationPhase.arrived,
           liveLocation: snapshot,
           remainingDistanceMeters: 0,
+          distanceToNextManeuverMeters: 0,
           distanceToDestinationMeters: distanceToDest,
           clearOffRouteDistance: true,
           statusNotice: 'You have reached your destination.',
@@ -650,9 +695,18 @@ class NavigationController extends ChangeNotifier {
       _consecutiveOffRouteFixes = 0;
     }
 
+    // Advance segment index monotonically along the forward window only when
+    // reasonably close to the planned path (prevents noisy GPS backward jumps).
+    if (forwardMatch.distanceMeters <= offRouteThresholdMeters &&
+        forwardMatch.segmentIndex >= _currentSegmentIndex) {
+      _currentSegmentIndex = forwardMatch.segmentIndex;
+    }
+
     final remaining = _remainingDistanceAlongPolyline(
-      crossTrack.segmentIndex,
-      crossTrack.projection,
+      _currentSegmentIndex,
+      forwardMatch.segmentIndex == _currentSegmentIndex
+          ? forwardMatch.projection
+          : route.geometry[_currentSegmentIndex],
       route.geometry,
     );
 
@@ -662,15 +716,100 @@ class NavigationController extends ChangeNotifier {
         ? NavigationPhase.navigating
         : _state.phase;
 
+    if (!hasMetadata) {
+      _emit(
+        _state.copyWith(
+          phase: nextPhase,
+          liveLocation: snapshot,
+          remainingDistanceMeters: remaining,
+          clearDistanceToNextManeuver: true,
+          distanceToDestinationMeters: distanceToDest,
+          clearOffRouteDistance: true,
+          statusNotice: missingManeuverMetadataNotice,
+        ),
+      );
+      return;
+    }
+
+    // Exact geometry-indexed maneuver progression & advance/immediate prompts.
+    var stepIndex = _state.currentStepIndex.clamp(0, route.steps.length - 1);
+    while (stepIndex < route.steps.length - 1) {
+      final stepEndIdx = route.steps[stepIndex].endWayPointIndex!;
+      if (_currentSegmentIndex >= stepEndIdx) {
+        stepIndex++;
+      } else {
+        break;
+      }
+    }
+
+    double? distanceToNext;
+    String? pendingAnnouncementKey;
+    String? pendingAnnouncementText;
+
+    if (stepIndex < route.steps.length - 1) {
+      final nextStep = route.steps[stepIndex + 1];
+      final nextStartIdx = nextStep.startWayPointIndex!;
+      distanceToNext = _distanceAlongPolylineToIndex(
+        _currentSegmentIndex,
+        forwardMatch.segmentIndex == _currentSegmentIndex
+            ? forwardMatch.projection
+            : route.geometry[_currentSegmentIndex],
+        nextStartIdx,
+        route.geometry,
+      );
+
+      if (distanceToNext <= immediateAnnouncementDistanceMeters) {
+        final key = 'step_${stepIndex + 1}_immediate';
+        if (_spokenStepAnnouncements.add(key)) {
+          pendingAnnouncementKey = key;
+          pendingAnnouncementText = nextStep.instruction;
+          stepIndex = stepIndex + 1;
+        }
+      } else if (distanceToNext <= advanceAnnouncementDistanceMeters) {
+        final key = 'step_${stepIndex + 1}_advance';
+        if (_spokenStepAnnouncements.add(key)) {
+          pendingAnnouncementKey = key;
+          pendingAnnouncementText =
+              'In ${formatNavigationDistance(distanceToNext)}, '
+              '${nextStep.instruction}';
+        }
+      }
+    }
+
     _emit(
       _state.copyWith(
         phase: nextPhase,
         liveLocation: snapshot,
+        currentStepIndex: stepIndex,
         remainingDistanceMeters: remaining,
+        distanceToNextManeuverMeters: distanceToNext,
+        clearDistanceToNextManeuver: distanceToNext == null,
         distanceToDestinationMeters: distanceToDest,
         clearOffRouteDistance: true,
-        statusNotice: missingManeuverMetadataNotice,
+        clearStatusNotice: true,
       ),
+    );
+
+    if (pendingAnnouncementKey != null && pendingAnnouncementText != null) {
+      await _announceAuto(
+        key: pendingAnnouncementKey,
+        text: pendingAnnouncementText,
+      );
+    }
+  }
+
+  int _forwardWindowEnd(
+    ComputedRoute route,
+    int stepIndex,
+    int lastSegmentIndex,
+  ) {
+    final safeStep = stepIndex.clamp(0, route.steps.length - 1);
+    final nextStepIndex = math.min(route.steps.length - 1, safeStep + 1);
+    final nextEnd =
+        route.steps[nextStepIndex].endWayPointIndex ?? lastSegmentIndex;
+    return math.min(
+      lastSegmentIndex,
+      math.max(_currentSegmentIndex + 4, nextEnd),
     );
   }
 
@@ -784,8 +923,10 @@ class NavigationController extends ChangeNotifier {
 
   static _PolylineMatch _nearestPointOnPolyline(
     GeoCoordinate point,
-    List<GeoCoordinate> polyline,
-  ) {
+    List<GeoCoordinate> polyline, {
+    int startSegment = 0,
+    int? endSegment,
+  }) {
     if (polyline.length == 1) {
       return _PolylineMatch(
         segmentIndex: 0,
@@ -794,11 +935,15 @@ class NavigationController extends ChangeNotifier {
       );
     }
 
-    var bestDistance = double.infinity;
-    var bestSegment = 0;
-    var bestProjection = polyline.first;
+    final maxSeg = polyline.length - 2;
+    final from = startSegment.clamp(0, maxSeg);
+    final to = (endSegment ?? maxSeg).clamp(from, maxSeg);
 
-    for (var i = 0; i < polyline.length - 1; i++) {
+    var bestDistance = double.infinity;
+    var bestSegment = from;
+    var bestProjection = polyline[from];
+
+    for (var i = from; i <= to; i++) {
       final a = polyline[i];
       final b = polyline[i + 1];
       final refLatRad = ((a.latitude + b.latitude) / 2) * math.pi / 180;
@@ -831,6 +976,24 @@ class NavigationController extends ChangeNotifier {
       projection: bestProjection,
       distanceMeters: bestDistance,
     );
+  }
+
+  static double _distanceAlongPolylineToIndex(
+    int segmentIndex,
+    GeoCoordinate projection,
+    int targetPointIndex,
+    List<GeoCoordinate> polyline,
+  ) {
+    final safeTarget = targetPointIndex.clamp(0, polyline.length - 1);
+    if (segmentIndex >= safeTarget) {
+      return 0;
+    }
+    final nextIdx = (segmentIndex + 1).clamp(0, safeTarget);
+    var total = _haversineMeters(projection, polyline[nextIdx]);
+    for (var i = nextIdx; i < safeTarget; i++) {
+      total += _haversineMeters(polyline[i], polyline[i + 1]);
+    }
+    return total;
   }
 
   static double _remainingDistanceAlongPolyline(

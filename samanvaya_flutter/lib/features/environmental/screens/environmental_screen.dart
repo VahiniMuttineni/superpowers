@@ -113,7 +113,7 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
               widget.routingService ?? _createLiveRoutingService();
           resolvedSearch =
               widget.destinationSearchService ??
-              const UnconfiguredDestinationSearchService();
+              _createLiveDestinationSearchService();
           resolvedStream = const GeolocatorNavigationPositionStream();
         } else {
           resolvedRouting = widget.routingService ?? MockRoutingService();
@@ -148,6 +148,26 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
       return ServerpodRoutingService.fromClient(client: app_client.client);
     } on Error {
       return _UnconfiguredRoutingService();
+    }
+  }
+
+  DestinationSearchService _createLiveDestinationSearchService() {
+    try {
+      return ServerpodDestinationSearchService.fromClient(
+        client: app_client.client,
+        focusLocationProvider: () {
+          final loc = _controller.state.location;
+          if (loc == null || !loc.hasValidCoordinates) {
+            return null;
+          }
+          return GeoCoordinate(
+            latitude: loc.latitude,
+            longitude: loc.longitude,
+          );
+        },
+      );
+    } on Error {
+      return const UnconfiguredDestinationSearchService();
     }
   }
 

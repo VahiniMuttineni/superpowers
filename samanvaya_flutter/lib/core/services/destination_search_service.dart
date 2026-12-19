@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:samanvaya_client/samanvaya_client.dart' as sp;
+import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart';
 
 import 'routing_service.dart';
 
@@ -227,6 +228,122 @@ class _CachedSearch {
 
   final DateTime storedAt;
   final List<DestinationResult> results;
+}
+
+/// Thin RPC adapter over `client.geocoding` for deterministic unit testing.
+abstract interface class GeocodingRpcGateway {
+  Future<sp.GeocodingSearchResponse> searchPlaces(
+    sp.GeocodingSearchRequest request,
+  );
+}
+
+/// Production [GeocodingRpcGateway] forwarding to the generated Serverpod
+/// client.
+class ClientGeocodingRpcGateway implements GeocodingRpcGateway {
+  const ClientGeocodingRpcGateway(this._client);
+
+  final sp.Client _client;
+
+  @override
+  Future<sp.GeocodingSearchResponse> searchPlaces(
+    sp.GeocodingSearchRequest request,
+  ) => _client.geocoding.searchPlaces(request);
+}
+
+/// Serverpod-backed [DestinationSearchService] using OpenRouteService Pelias
+/// strictly through the authenticated backend endpoint.
+///
+/// Never exposes API keys to Flutter and never falls back to mocks or public
+/// Nominatim on failure.
+class ServerpodDestinationSearchService implements DestinationSearchService {
+  ServerpodDestinationSearchService({
+    required this._gateway,
+    required this._isAuthenticatedProvider,
+    this.focusLocationProvider,
+  });
+
+  factory ServerpodDestinationSearchService.fromClient({
+    required sp.Client client,
+    GeoCoordinate? Function()? focusLocationProvider,
+  }) {
+    return ServerpodDestinationSearchService(
+      gateway: ClientGeocodingRpcGateway(client),
+      isAuthenticatedProvider: () => client.auth.isAuthenticated,
+      focusLocationProvider: focusLocationProvider,
+    );
+  }
+
+  static const String orsAttribution =
+      '© openrouteservice by HeiGIT | Data from OpenStreetMap contributors';
+
+  final GeocodingRpcGateway _gateway;
+  final bool Function() _isAuthenticatedProvider;
+  final GeoCoordinate? Function()? focusLocationProvider;
+
+  @override
+  String get attribution => orsAttribution;
+
+  @override
+  Future<List<DestinationResult>> search(String query, {int limit = 5}) async {
+    final trimmed = query.trim();
+    if (trimmed.length < 3) {
+      throw const DestinationSearchException(
+        reason: 'invalid_query',
+        message: 'Enter at least 3 characters before searching.',
+      );
+    }
+    if (!_isAuthenticatedProvider()) {
+      throw const DestinationSearchException(
+        reason: 'auth_required',
+        message: 'Sign in to search live destinations.',
+      );
+    }
+
+    final focus = focusLocationProvider?.call();
+    final request = sp.GeocodingSearchRequest(
+      query: trimmed,
+      limit: limit.clamp(1, 5),
+      focusLatitude: (focus != null && focus.isValid) ? focus.latitude : null,
+      focusLongitude: (focus != null && focus.isValid) ? focus.longitude : null,
+    );
+
+    try {
+      final response = await _gateway.searchPlaces(request);
+      return response.places
+          .map(
+            (place) => DestinationResult(
+              displayName: place.formattedAddress.isNotEmpty
+                  ? place.formattedAddress
+                  : place.name,
+              coordinate: GeoCoordinate(
+                latitude: place.latitude,
+                longitude: place.longitude,
+              ),
+              provider: place.provider,
+              attribution: place.attribution,
+              isMockData: false,
+            ),
+          )
+          .toList(growable: false);
+    } on sp.GeocodingValidationException catch (e) {
+      throw DestinationSearchException(
+        reason: 'invalid_query',
+        message: e.message,
+      );
+    } on sp.GeocodingRateLimitException catch (e) {
+      throw DestinationSearchException(
+        reason: 'rate_limited',
+        message: '${e.message} Retry in ${e.retryAfterSeconds}s.',
+      );
+    } on sp.GeocodingUnavailableException catch (e) {
+      throw DestinationSearchException(reason: e.reason, message: e.message);
+    } catch (_) {
+      throw const DestinationSearchException(
+        reason: 'network_error',
+        message: 'Could not reach destination search. Please try again.',
+      );
+    }
+  }
 }
 
 /// Deterministic mock [DestinationSearchService] for tests and offline UI dev.

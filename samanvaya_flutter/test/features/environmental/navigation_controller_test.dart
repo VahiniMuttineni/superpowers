@@ -490,5 +490,173 @@ void main() {
         expect(speech.requests.last.text, 'You have reached your destination.');
       },
     );
+
+    test(
+      'fires advance and immediate geometry-indexed turn announcements once and prevents false loop arrival',
+      () async {
+        // 4-point route: p0 -> p1 (~111m N) -> p2 (~222m N, turn) -> p3 (~267m N)
+        const p0 = GeoCoordinate(latitude: 17.3850, longitude: 78.4867);
+        const p1 = GeoCoordinate(latitude: 17.3860, longitude: 78.4867);
+        const p2 = GeoCoordinate(latitude: 17.3870, longitude: 78.4867);
+        const p3 = GeoCoordinate(latitude: 17.3874, longitude: 78.4867);
+
+        const indexedRoute = ComputedRoute(
+          mode: RoutingMode.walking,
+          distanceMeters: 267,
+          durationSeconds: 210,
+          geometry: <GeoCoordinate>[p0, p1, p2, p3],
+          steps: <RouteInstruction>[
+            RouteInstruction(
+              instruction: 'Walk north on Main Street.',
+              distanceMeters: 222,
+              durationSeconds: 175,
+              maneuverType: 11,
+              startWayPointIndex: 0,
+              endWayPointIndex: 2,
+              streetName: 'Main Street',
+            ),
+            RouteInstruction(
+              instruction: 'Turn right at the corner.',
+              distanceMeters: 45,
+              durationSeconds: 35,
+              maneuverType: 1,
+              startWayPointIndex: 2,
+              endWayPointIndex: 3,
+            ),
+          ],
+          provider: 'openrouteservice',
+          attribution: '© openrouteservice',
+        );
+
+        final stream = _FakePositionStream();
+        final speech = _RecordingSpeechCoordinator();
+        final routing = _ControllableRoutingService()..nextRoute = indexedRoute;
+        final now = DateTime.utc(2026, 12, 19, 12, 0, 0);
+
+        final controller = NavigationController(
+          locationService: MockLocationService(),
+          destinationSearchService: MockDestinationSearchService(),
+          routingService: routing,
+          positionStream: stream,
+          speechCoordinator: speech,
+          clock: () => now,
+        );
+        addTearDown(controller.dispose);
+        addTearDown(stream.dispose);
+        addTearDown(speech.dispose);
+
+        await controller.useCurrentLocationAsSource();
+        controller.selectSearchResult(
+          NavigationSearchTarget.destination,
+          const DestinationResult(
+            displayName: 'Corner',
+            coordinate: p3,
+            provider: 'test',
+            attribution: 'test',
+          ),
+        );
+        await controller.calculateRoute();
+        expect(controller.state.hasVerifiedManeuverGeometry, isTrue);
+
+        await controller.startNavigation();
+        expect(speech.requests.length, 1);
+
+        // ~78m before p2 (inside 100m advance window, outside 25m immediate)
+        await controller.handlePositionUpdate(
+          LocationSnapshot(
+            latitude: 17.3863,
+            longitude: 78.4867,
+            accuracyMeters: 5,
+            capturedAt: now,
+          ),
+        );
+        expect(speech.requests.length, 2);
+        expect(speech.requests.last.text, startsWith('In '));
+        expect(
+          speech.requests.last.text,
+          contains('Turn right at the corner.'),
+        );
+
+        // Repeated noisy fix in advance window does NOT duplicate speech.
+        await controller.handlePositionUpdate(
+          LocationSnapshot(
+            latitude: 17.38635,
+            longitude: 78.4867,
+            accuracyMeters: 5,
+            capturedAt: now,
+          ),
+        );
+        expect(speech.requests.length, 2);
+
+        // ~11m before p2 (inside 25m immediate window) -> announces once & advances step.
+        await controller.handlePositionUpdate(
+          LocationSnapshot(
+            latitude: 17.3869,
+            longitude: 78.4867,
+            accuracyMeters: 5,
+            capturedAt: now,
+          ),
+        );
+        expect(speech.requests.length, 3);
+        expect(speech.requests.last.text, 'Turn right at the corner.');
+        expect(controller.state.currentStepIndex, 1);
+
+        // Loop route test: passing near destination while on step 0 does NOT trigger false arrival.
+        final loopController = NavigationController(
+          locationService: MockLocationService(),
+          destinationSearchService: MockDestinationSearchService(),
+          routingService: _ControllableRoutingService()
+            ..nextRoute = const ComputedRoute(
+              mode: RoutingMode.walking,
+              distanceMeters: 400,
+              durationSeconds: 300,
+              geometry: <GeoCoordinate>[p0, p1, p2, p0],
+              steps: <RouteInstruction>[
+                RouteInstruction(
+                  instruction: 'Out',
+                  distanceMeters: 200,
+                  durationSeconds: 150,
+                  startWayPointIndex: 0,
+                  endWayPointIndex: 2,
+                ),
+                RouteInstruction(
+                  instruction: 'Return',
+                  distanceMeters: 200,
+                  durationSeconds: 150,
+                  startWayPointIndex: 2,
+                  endWayPointIndex: 3,
+                ),
+              ],
+              provider: 'openrouteservice',
+              attribution: '© openrouteservice',
+            ),
+          positionStream: stream,
+          speechCoordinator: speech,
+          clock: () => now,
+        );
+        addTearDown(loopController.dispose);
+        await loopController.useCurrentLocationAsSource();
+        loopController.selectSearchResult(
+          NavigationSearchTarget.destination,
+          const DestinationResult(
+            displayName: 'Loop end',
+            coordinate: p0,
+            provider: 'test',
+            attribution: 'test',
+          ),
+        );
+        await loopController.calculateRoute();
+        await loopController.startNavigation();
+        await loopController.handlePositionUpdate(
+          LocationSnapshot(
+            latitude: p0.latitude,
+            longitude: p0.longitude,
+            accuracyMeters: 5,
+            capturedAt: now,
+          ),
+        );
+        expect(loopController.state.phase, NavigationPhase.navigating);
+      },
+    );
   });
 }

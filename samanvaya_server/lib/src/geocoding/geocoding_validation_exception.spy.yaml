@@ -1,0 +1,7 @@
+### Serializable validation error raised by GeocodingEndpoint.
+exception: GeocodingValidationException
+fields:
+  ### Invalid field name (never contains raw search text or coordinates).
+  field: String
+  ### Safe, user-facing explanation.
+  message: String

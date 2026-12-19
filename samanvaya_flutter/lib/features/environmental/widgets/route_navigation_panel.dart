@@ -328,8 +328,11 @@ class RouteNavigationPanel extends StatelessWidget {
                 state.phase != NavigationPhase.arrived) ...<Widget>[
               const SizedBox(height: 6),
               Text(
-                'Step distance: ${formatNavigationDistance(step.distanceMeters)}'
-                '${state.offRouteDistanceMeters != null ? " · ${formatNavigationDistance(state.offRouteDistanceMeters!)} from route" : ""}',
+                state.distanceToNextManeuverMeters != null
+                    ? 'Next maneuver in ${formatNavigationDistance(state.distanceToNextManeuverMeters!)}'
+                          '${state.offRouteDistanceMeters != null ? " · ${formatNavigationDistance(state.offRouteDistanceMeters!)} from route" : ""}'
+                    : 'Step distance: ${formatNavigationDistance(step.distanceMeters)}'
+                          '${state.offRouteDistanceMeters != null ? " · ${formatNavigationDistance(state.offRouteDistanceMeters!)} from route" : ""}',
                 style: textTheme.bodySmall?.copyWith(color: a11y.onHeroMuted),
               ),
             ],

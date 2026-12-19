@@ -13,6 +13,8 @@ emailIdp:
   - hasAccount:
 jwtRefresh:
   - refreshAccessToken:
+geocoding:
+  - searchPlaces:
 greeting:
   - hello:
 userPreferences:

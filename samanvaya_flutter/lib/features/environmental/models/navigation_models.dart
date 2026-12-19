@@ -71,6 +71,7 @@ class NavigationState {
     this.searchUnavailableMessage,
     this.currentStepIndex = 0,
     this.remainingDistanceMeters,
+    this.distanceToNextManeuverMeters,
     this.distanceToDestinationMeters,
     this.offRouteDistanceMeters,
     this.liveLocation,
@@ -96,6 +97,7 @@ class NavigationState {
 
   final int currentStepIndex;
   final double? remainingDistanceMeters;
+  final double? distanceToNextManeuverMeters;
   final double? distanceToDestinationMeters;
   final double? offRouteDistanceMeters;
   final LocationSnapshot? liveLocation;
@@ -105,12 +107,13 @@ class NavigationState {
   final String? statusNotice;
   final String? lastSpokenGuidance;
 
-  /// `false` until Member 1 extends `RouteStep` / `RouteInstruction` with
-  /// verified geometry waypoint indices (`startWayPointIndex`, `endWayPointIndex`).
+  /// `true` only when the active [route] provides validated, monotonically
+  /// ordered waypoint indices for every instruction (`way_points`).
   ///
   /// Navigation must never fabricate maneuver positions or turn distances when
   /// this metadata is absent.
-  bool get hasVerifiedManeuverGeometry => false;
+  bool get hasVerifiedManeuverGeometry =>
+      route?.hasVerifiedManeuverGeometry ?? false;
 
   bool get canCalculateRoute =>
       source != null &&
@@ -157,6 +160,8 @@ class NavigationState {
     int? currentStepIndex,
     double? remainingDistanceMeters,
     bool clearRemainingDistance = false,
+    double? distanceToNextManeuverMeters,
+    bool clearDistanceToNextManeuver = false,
     double? distanceToDestinationMeters,
     bool clearDistanceToDestination = false,
     double? offRouteDistanceMeters,
@@ -194,6 +199,9 @@ class NavigationState {
       remainingDistanceMeters: clearRemainingDistance
           ? null
           : (remainingDistanceMeters ?? this.remainingDistanceMeters),
+      distanceToNextManeuverMeters: clearDistanceToNextManeuver
+          ? null
+          : (distanceToNextManeuverMeters ?? this.distanceToNextManeuverMeters),
       distanceToDestinationMeters: clearDistanceToDestination
           ? null
           : (distanceToDestinationMeters ?? this.distanceToDestinationMeters),
