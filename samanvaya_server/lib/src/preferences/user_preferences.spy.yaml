@@ -1,0 +1,41 @@
+### Per-user accessibility, sensory-friendly, language, and alert delivery preferences.
+class: UserPreferences
+table: user_preferences
+fields:
+  ### Standard integer primary key.
+  id: int?, defaultPersist=serial
+  ### Owning authenticated user (generates non-null UUID foreign key authUserId).
+  authUser: module:serverpod_auth_core:AuthUser?, relation(onDelete=Cascade)
+  ### Preferred UI and content language (BCP-47 tag, e.g. 'en').
+  preferredLanguage: String, default='en'
+  ### Optional speech/voice locale (BCP-47 tag); null falls back to preferredLanguage.
+  voiceLocale: String?
+  ### Relative text scaling multiplier (validated server-side to 0.8 - 2.0).
+  textScale: double, default=1.0
+  ### Enables high-contrast visual theme.
+  highContrast: bool, default=false
+  ### Reduces non-essential animations and transitions.
+  reduceMotion: bool, default=false
+  ### Enables calmer, lower-stimulation UI defaults.
+  sensoryFriendlyMode: bool, default=false
+  ### Reduces visual clutter with simplified layout spacing.
+  simplifiedLayout: bool, default=false
+  ### Enables captions/subtitles where supported.
+  captionsEnabled: bool, default=true
+  ### Enables spoken or audio alert cues.
+  audioAlertsEnabled: bool, default=true
+  ### Enables haptic/vibration alert cues.
+  hapticAlertsEnabled: bool, default=true
+  ### Enables visual banner/flash alert cues.
+  visualAlertsEnabled: bool, default=true
+  ### Server-authoritative version incremented on every persisted write.
+  version: int, default=1
+  ### Record creation timestamp (UTC, set on insert).
+  createdAt: DateTime, default=now
+  ### Last update timestamp (UTC, refreshed server-side on every write).
+  updatedAt: DateTime, default=now
+
+indexes:
+  user_preferences_auth_user_id_unique_idx:
+    fields: authUserId
+    unique: true

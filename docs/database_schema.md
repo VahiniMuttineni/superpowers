@@ -1,8 +1,8 @@
 # Database Schema — Samanvaya
 
-> **Status:** Stage 4.4 Official Hybrid Database Architecture (branch: `integration`).
+> **Status:** Stage 5.3 Database Models & Migration Applied to Local Dev (branch: `integration`).
 >
-> The shared `UserPreferences` schema (with server-authoritative `version` and sensory-friendly mode fields) and the proposed `QuickPhrase` table (for Member 4's AAC communication board) are documented for Stage 5 implementation. **No `.spy.yaml` model files or new migrations have been created yet.**
+> `UserPreferences` and `QuickPhrase` `.spy.yaml` models are generated and migrated locally (`20261219100158768-preferences-and-quick-phrases`). RPC endpoints and real Flutter backend adapters are **not** implemented yet.
 
 ## 1. Database Engine & Configuration
 
@@ -57,7 +57,7 @@ erDiagram
   }
 
   user_preferences {
-    int id PK "serial"
+    bigint id PK "bigserial"
     uuid authUserId FK "UNIQUE, NOT NULL"
     text preferredLanguage "default 'en'"
     text voiceLocale "nullable"
@@ -70,28 +70,30 @@ erDiagram
     boolean audioAlertsEnabled "default true"
     boolean hapticAlertsEnabled "default true"
     boolean visualAlertsEnabled "default true"
-    int version "default 1 (server-authoritative)"
+    bigint version "default 1 (server-authoritative)"
     timestamp createdAt "default now"
     timestamp updatedAt "default now"
   }
 
   quick_phrase {
-    int id PK "serial"
+    bigint id PK "bigserial"
     uuid authUserId FK "NOT NULL (indexed)"
     text label "max 60 chars"
     text phraseText "max 300 chars"
     text category "default 'general'"
     text locale "default 'en'"
-    int sortOrder "default 0"
+    bigint sortOrder "default 0"
     boolean isFavorite "default false"
     timestamp createdAt "default now"
     timestamp updatedAt "default now"
   }
 ```
 
-## 5. Planned Shared Entity 1: `UserPreferences`
+## 5. Shared Entity 1: `UserPreferences` (Implemented — Migration `20261219100158768-preferences-and-quick-phrases`)
 
-Target path (Stage 5 — **not created yet**): `samanvaya_server/lib/src/preferences/user_preferences.spy.yaml`
+Model path: `samanvaya_server/lib/src/preferences/user_preferences.spy.yaml`
+
+> **PostgreSQL mapping note:** Serverpod `4.2.0` maps Dart `int` to PostgreSQL `bigint` (`bigserial` for primary key `id`, `bigint` for `version` and `sortOrder`).
 
 ```yaml
 ### Per-user accessibility, sensory-friendly, language, and alert delivery preferences.
@@ -146,9 +148,9 @@ Two minimal, non-medical boolean toggles support Member 4's sensory-friendly mod
   - Conflict (`baseServerVersion != server.version`, including guest edits) -> **preserve unsynced local edits** and return conflict state with both `local` and `server` copies for explicit user choice.
 - On sign-out: clear auth tokens and `baseServerVersion`; retain non-personal local display preferences for continuity.
 
-## 6. Planned Shared Entity 2: `QuickPhrase` (AAC Board — Member 4 Consumer)
+## 6. Shared Entity 2: `QuickPhrase` (Implemented — Migration `20261219100158768-preferences-and-quick-phrases`)
 
-Target path (Stage 5 — **not created yet**): `samanvaya_server/lib/src/quick_phrases/quick_phrase.spy.yaml`
+Model path: `samanvaya_server/lib/src/quick_phrases/quick_phrase.spy.yaml`
 
 ```yaml
 ### Saved AAC quick-communication phrase owned by an authenticated user.
@@ -182,7 +184,7 @@ indexes:
 | `phraseText` | `String` | Non-null | — | Trimmed, 1–300 chars (text spoken or displayed) |
 | `category` | `String` | Non-null | `'general'` | Lowercase slug, 1–32 chars (e.g., `'general'`, `'needs'`, `'greetings'`, `'urgent'`) |
 | `locale` | `String` | Non-null | `'en'` | Valid BCP-47 tag (max 16 chars) |
-| `sortOrder` | `int` | Non-null | `0` | Integer `>= 0` (explicit user ordering) |
+| `sortOrder` | `int` | Non-null (`bigint` in PostgreSQL) | `0` | Integer `>= 0` (explicit user ordering) |
 | `isFavorite` | `bool` | Non-null | `false` | Boolean |
 | `createdAt` / `updatedAt` | `DateTime` | Non-null | `now` (UTC) | Server-controlled |
 
@@ -203,13 +205,14 @@ indexes:
 | Remote push tokens (`device_registration`) | **Deferred** (out of MVP) |
 | Emergency contacts (`user_emergency_contact`) | **Deferred** (out of MVP) |
 
-## 8. Serverpod `4.2.0` Migration Workflow (Stage 5 — Member 1 Only)
+## 8. Applied Migrations Log
 
-1. Member 1 adds `user_preferences.spy.yaml` and `quick_phrase.spy.yaml` under `samanvaya_server/lib/src/`.
-2. Code generation runs via **Serverpod App Studio** / runner (or `serverpod generate` when no runner/MCP is active).
-3. Member 1 creates and applies migrations via Serverpod MCP (`create_migration`, `apply_migrations`) or Serverpod App Studio (Server menu).
-4. Never hand-edit generated files or `migration_registry.txt`.
-5. Record the applied migration tag here and in [docs/database_contracts.md](./database_contracts.md).
+| Migration ID | Summary | Local Dev DB Status |
+| --- | --- | --- |
+| `20261219072944033` | Initial baseline (35 Serverpod auth/system tables) | Applied |
+| `20261219100158768-preferences-and-quick-phrases` | Added `user_preferences` and `quick_phrase` tables, indexes, and `ON DELETE CASCADE` FKs to `serverpod_auth_core_user` | Applied & verified via `psql` |
+
+Never hand-edit `samanvaya_server/lib/src/generated/`, `samanvaya_client/lib/src/protocol/`, `definition.sql`, `definition.json`, `definition_project.json`, `migration.json`, or `migration_registry.txt`.
 
 ## 9. Remaining Decisions (Before Stage 5 Migrations)
 

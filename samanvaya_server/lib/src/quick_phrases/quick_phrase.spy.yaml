@@ -1,0 +1,30 @@
+### Saved AAC quick-communication phrase owned by an authenticated user.
+class: QuickPhrase
+table: quick_phrase
+fields:
+  ### Standard integer primary key.
+  id: int?, defaultPersist=serial
+  ### Owning authenticated user (generates non-null UUID foreign key authUserId).
+  authUser: module:serverpod_auth_core:AuthUser?, relation(onDelete=Cascade)
+  ### Short button label (validated server-side to 1 - 60 characters).
+  label: String
+  ### Full phrase text to speak or display (validated server-side to 1 - 300 characters).
+  phraseText: String
+  ### Lowercase category slug (default 'general').
+  category: String, default='general'
+  ### Phrase BCP-47 locale tag (default 'en').
+  locale: String, default='en'
+  ### Explicit display order index (>= 0).
+  sortOrder: int, default=0
+  ### Marks phrases pinned ahead of standard sort order.
+  isFavorite: bool, default=false
+  ### Record creation timestamp (UTC, set on insert).
+  createdAt: DateTime, default=now
+  ### Last update timestamp (UTC, refreshed server-side on every write).
+  updatedAt: DateTime, default=now
+
+indexes:
+  quick_phrase_auth_user_sort_idx:
+    fields: authUserId, sortOrder
+  quick_phrase_auth_user_category_idx:
+    fields: authUserId, category

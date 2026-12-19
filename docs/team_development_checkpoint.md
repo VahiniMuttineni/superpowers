@@ -2,7 +2,7 @@
 
 > **Connect Every Sense, Empower Every Ability.**
 >
-> **Status:** Stage 5.2 Shared Core Services Implemented (branch: `integration`). Member 1's shared interfaces, in-memory mocks, DI container, and `AppDependenciesScope` shell contract are complete and tested. Real Serverpod backend mode, database migrations, navigation, theme, and feature screens are **not** implemented yet.
+> **Status:** Stage 5.3 Database Models & Migration Complete (branch: `integration`). Member 1's shared interfaces, in-memory mocks, DI container, `AppDependenciesScope` shell contract, and `UserPreferences`/`QuickPhrase` Serverpod models + migration (`20261219100158768-preferences-and-quick-phrases`) are implemented and verified locally. RPC endpoints, real backend adapters, navigation, theme, and feature screens are **not** implemented yet.
 
 ## 1. Required Tool Versions
 
@@ -58,7 +58,8 @@ Check out **only** your assigned branch:
 4. [x] `lib/core/services/accessibility_profile_service.dart` & `mock_accessibility_profile_service.dart` — guest/profile facade & **in-memory** mock.
 5. [x] `lib/core/services/app_shell_contract.dart` — `AppShellBuilder` typedef & `AppDependenciesScope` (`InheritedWidget`) ready for Member 4's `SamanvayaHomeShell`.
 6. [ ] `lib/main.dart` wiring *(once Member 4 delivers `SamanvayaHomeShell`)*.
-7. [ ] *(Stage 5 backend follow-up, non-blocking for Checkpoint 1)*: `user_preferences.spy.yaml`, `quick_phrase.spy.yaml`, endpoints, real Serverpod-backed adapters, and migration.
+7. [x] Stage 5.3 database models & migration: `user_preferences.spy.yaml`, `quick_phrase.spy.yaml`, and migration `20261219100158768-preferences-and-quick-phrases` (applied to local dev DB; `bigint`/`bigserial` columns verified).
+8. [ ] *(Stage 5.4 follow-up, non-blocking for Checkpoint 1)*: `UserPreferencesEndpoint`, `QuickPhraseEndpoint`, and real Serverpod-backed adapters.
 
 ### Member 2 Deliverables (`feature/member-2`)
 1. `BlindAssistanceScreen` placeholder entry screen (renders accessible layout with `loading`/`success`/`error`/`unavailable` preview states).
