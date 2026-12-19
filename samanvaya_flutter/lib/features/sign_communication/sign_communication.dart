@@ -34,5 +34,7 @@ export 'services/speech_to_text_service.dart';
 export 'services/temporary_humanoid_glb_fixture.dart';
 export 'services/text_to_sign_service.dart';
 export 'services/webview_avatar_renderer_adapter.dart';
+export 'theme/sign_editorial_theme.dart';
 export 'widgets/communication_status_banner.dart';
+export 'widgets/editorial_ui_primitives.dart';
 export 'widgets/sign_avatar_view_contract.dart';

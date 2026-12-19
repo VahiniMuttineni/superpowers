@@ -22,6 +22,8 @@ import '../services/sign_avatar_service.dart';
 import '../services/sign_recognition_service.dart';
 import '../services/speech_to_text_service.dart';
 import '../services/text_to_sign_service.dart';
+import '../theme/sign_editorial_theme.dart';
+import '../widgets/editorial_ui_primitives.dart';
 import '../widgets/live_captions_panel.dart';
 import '../widgets/sign_recognition_panel.dart';
 import '../widgets/text_to_sign_panel.dart';
@@ -241,129 +243,218 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
   @override
   Widget build(BuildContext context) {
     final scale = _activeConfig.clampedTextScale;
-    final colors = Theme.of(context).colorScheme;
+    final hostTheme = Theme.of(context);
+    final brightness = hostTheme.brightness;
+    final palette = SignEditorialPalette.resolve(
+      config: _activeConfig,
+      brightness: brightness,
+    );
+    final scopedTheme = SignEditorialTheme.build(
+      config: _activeConfig,
+      brightness: brightness,
+      baseTheme: hostTheme,
+    );
+    final isCoordinated =
+        _ownedCoordinatedTts != null ||
+        widget.ttsService is CoordinatedCommunicationTtsService;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          'Deaf & Sign Communication',
-          style: TextStyle(fontSize: 19 * scale),
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(
-              child: Chip(
-                label: Text(
-                  (_ownedCoordinatedTts != null ||
-                          widget.ttsService
-                              is CoordinatedCommunicationTtsService)
-                      ? 'ISL · Coordinated'
-                      : 'ISL · Mock',
-                  style: TextStyle(fontSize: 12 * scale),
-                ),
-                visualDensity: VisualDensity.compact,
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-              decoration: BoxDecoration(
-                color: _activeConfig.highContrast
-                    ? colors.surface
-                    : colors.surfaceContainerLow,
-                border: Border(
-                  bottom: BorderSide(
-                    color: _activeConfig.highContrast
-                        ? colors.onSurface
-                        : colors.outlineVariant,
-                    width: _activeConfig.highContrast ? 2 : 1,
-                  ),
-                ),
-              ),
-              child: _ModeSelector(
-                selectedMode: _mode,
-                highContrast: _activeConfig.highContrast,
+    return Theme(
+      data: scopedTheme,
+      child: Scaffold(
+        backgroundColor: palette.background,
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _WorkspaceHeader(
+                palette: palette,
                 textScale: scale,
-                onChanged: (nextMode) {
+                isCoordinated: isCoordinated,
+                selectedMode: _mode,
+                onModeChanged: (nextMode) {
                   setState(() {
                     _mode = nextMode;
                   });
                 },
               ),
-            ),
-            Expanded(
-              child: switch (_mode) {
-                SignCommunicationMode.liveCaptions => LiveCaptionsPanel(
-                  controller: _captionsController,
-                ),
-                SignCommunicationMode.textToSign => TextToSignPanel(
-                  controller: _textToSignController,
-                ),
-                SignCommunicationMode.signToSpeech => SignRecognitionPanel(
-                  controller: _signToSpeechController,
-                ),
-              },
-            ),
-          ],
+              Expanded(
+                child: switch (_mode) {
+                  SignCommunicationMode.liveCaptions => LiveCaptionsPanel(
+                    controller: _captionsController,
+                  ),
+                  SignCommunicationMode.textToSign => TextToSignPanel(
+                    controller: _textToSignController,
+                  ),
+                  SignCommunicationMode.signToSpeech => SignRecognitionPanel(
+                    controller: _signToSpeechController,
+                  ),
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _ModeSelector extends StatelessWidget {
-  const _ModeSelector({
-    required this.selectedMode,
-    required this.highContrast,
+class _WorkspaceHeader extends StatelessWidget {
+  const _WorkspaceHeader({
+    required this.palette,
     required this.textScale,
+    required this.isCoordinated,
+    required this.selectedMode,
+    required this.onModeChanged,
+  });
+
+  final SignEditorialPalette palette;
+  final double textScale;
+  final bool isCoordinated;
+  final SignCommunicationMode selectedMode;
+  final ValueChanged<SignCommunicationMode> onModeChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.background,
+        border: Border(
+          bottom: BorderSide(
+            color: palette.border,
+            width: palette.borderWidth,
+          ),
+        ),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1180),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              palette.pagePadding,
+              palette.simplifiedLayout ? 14 : 16,
+              palette.pagePadding,
+              0,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (!palette.simplifiedLayout) ...[
+                          Text(
+                            'SAMANVAYA · ACCESSIBLE COMMUNICATION',
+                            style: SignEditorialTheme.eyebrowStyle(
+                              palette,
+                              textScale,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                        ],
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            'Deaf & Sign Communication',
+                            style: SignEditorialTheme.displayHeadingStyle(
+                              palette,
+                              textScale,
+                              size: 23,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    EditorialPillBadge(
+                      label: isCoordinated ? 'ISL · Coordinated' : 'ISL · Mock',
+                      backgroundColor: palette.highContrast
+                          ? palette.cardBackground
+                          : isCoordinated
+                          ? palette.successSurface
+                          : palette.cardBackground,
+                      foregroundColor: palette.highContrast
+                          ? palette.textPrimary
+                          : isCoordinated
+                          ? palette.onSuccessSurface
+                          : palette.textPrimary,
+                      borderColor: palette.highContrast
+                          ? palette.border
+                          : isCoordinated
+                          ? palette.successBorder
+                          : palette.border,
+                      borderWidth: palette.borderWidth,
+                      dotColor: palette.highContrast
+                          ? palette.textPrimary
+                          : isCoordinated
+                          ? palette.successAccent
+                          : palette.accent,
+                      textScale: textScale,
+                    ),
+                  ],
+                ),
+                SizedBox(height: palette.simplifiedLayout ? 10 : 12),
+                _HorizontalModeNav(
+                  palette: palette,
+                  textScale: textScale,
+                  selectedMode: selectedMode,
+                  onChanged: onModeChanged,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HorizontalModeNav extends StatelessWidget {
+  const _HorizontalModeNav({
+    required this.palette,
+    required this.textScale,
+    required this.selectedMode,
     required this.onChanged,
   });
 
-  final SignCommunicationMode selectedMode;
-  final bool highContrast;
+  final SignEditorialPalette palette;
   final double textScale;
+  final SignCommunicationMode selectedMode;
   final ValueChanged<SignCommunicationMode> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
     return Wrap(
       spacing: 8,
-      runSpacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        _ModeButton(
+        _HorizontalNavTab(
           label: 'Live Captions',
           icon: Icons.closed_caption_outlined,
           selected: selectedMode == SignCommunicationMode.liveCaptions,
-          highContrast: highContrast,
+          palette: palette,
           textScale: textScale,
-          colors: colors,
           onTap: () => onChanged(SignCommunicationMode.liveCaptions),
         ),
-        _ModeButton(
+        _HorizontalNavTab(
           label: 'Text-to-Sign',
-          icon: Icons.accessibility_new,
+          icon: Icons.accessibility_new_rounded,
           selected: selectedMode == SignCommunicationMode.textToSign,
-          highContrast: highContrast,
+          palette: palette,
           textScale: textScale,
-          colors: colors,
           onTap: () => onChanged(SignCommunicationMode.textToSign),
         ),
-        _ModeButton(
+        _HorizontalNavTab(
           label: 'Sign-to-Speech',
-          icon: Icons.sign_language,
+          icon: Icons.sign_language_rounded,
           selected: selectedMode == SignCommunicationMode.signToSpeech,
-          highContrast: highContrast,
+          palette: palette,
           textScale: textScale,
-          colors: colors,
           onTap: () => onChanged(SignCommunicationMode.signToSpeech),
         ),
       ],
@@ -371,62 +462,70 @@ class _ModeSelector extends StatelessWidget {
   }
 }
 
-class _ModeButton extends StatelessWidget {
-  const _ModeButton({
+class _HorizontalNavTab extends StatelessWidget {
+  const _HorizontalNavTab({
     required this.label,
     required this.icon,
     required this.selected,
-    required this.highContrast,
+    required this.palette,
     required this.textScale,
-    required this.colors,
     required this.onTap,
   });
 
   final String label;
   final IconData icon;
   final bool selected;
-  final bool highContrast;
+  final SignEditorialPalette palette;
   final double textScale;
-  final ColorScheme colors;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final style = selected
-        ? FilledButton.styleFrom(
-            minimumSize: const Size(124, 48),
-            side: highContrast
-                ? BorderSide(color: colors.onSurface, width: 2)
-                : null,
-          )
-        : OutlinedButton.styleFrom(
-            minimumSize: const Size(124, 48),
-            side: highContrast
-                ? BorderSide(color: colors.onSurface, width: 1.5)
-                : null,
-          );
-
-    if (selected) {
-      return Semantics(
-        selected: true,
-        button: true,
-        child: FilledButton.icon(
-          onPressed: onTap,
-          style: style,
-          icon: Icon(icon),
-          label: Text(label, style: TextStyle(fontSize: 13 * textScale)),
-        ),
-      );
-    }
+    final underlineColor = selected ? palette.textPrimary : Colors.transparent;
+    final foregroundColor = selected
+        ? palette.textPrimary
+        : palette.textSecondary;
 
     return Semantics(
-      selected: false,
+      selected: selected,
       button: true,
-      child: OutlinedButton.icon(
-        onPressed: onTap,
-        style: style,
-        icon: Icon(icon),
-        label: Text(label, style: TextStyle(fontSize: 13 * textScale)),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          hoverColor: palette.secondaryBackground.withAlpha(140),
+          focusColor: palette.secondaryBackground,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+          child: Container(
+            constraints: BoxConstraints(minHeight: palette.minTouchTarget),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: underlineColor,
+                  width: selected ? 2.2 : 2.0,
+                ),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 17, color: foregroundColor),
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 13.5 * textScale,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: foregroundColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

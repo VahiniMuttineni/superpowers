@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../models/feature_view_status.dart';
 import '../providers/captions_controller.dart';
+import '../theme/sign_editorial_theme.dart';
 import 'communication_status_banner.dart';
+import 'editorial_ui_primitives.dart';
 
 /// Live speech-to-text captions view with quick typed text-to-speech reply.
 class LiveCaptionsPanel extends StatefulWidget {
@@ -41,222 +43,344 @@ class _LiveCaptionsPanelState extends State<LiveCaptionsPanel> {
         final ctrl = widget.controller;
         final cfg = ctrl.config;
         final scale = cfg.clampedTextScale;
-        final colors = Theme.of(context).colorScheme;
-        final borderColor = cfg.highContrast
-            ? colors.onSurface
-            : colors.outlineVariant;
+        final palette = SignEditorialPalette.resolve(
+          config: cfg,
+          brightness: Theme.of(context).brightness,
+        );
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              CommunicationStatusBanner(
-                stateInfo: ctrl.statusInfo,
-                highContrast: cfg.highContrast,
+        final transcriptCard = _buildTranscriptCard(
+          ctrl: ctrl,
+          palette: palette,
+          scale: scale,
+        );
+        final replyCard = _buildReplyCard(
+          ctrl: ctrl,
+          palette: palette,
+          scale: scale,
+        );
+        final sessionBrief = cfg.simplifiedLayout
+            ? null
+            : EditorialDarkBriefCard(
+                palette: palette,
+                eyebrow: 'SESSION BRIEF',
+                title: ctrl.isListening
+                    ? 'Live Transcription Active'
+                    : 'Ephemeral Caption Studio',
                 textScale: scale,
-                onRetry: ctrl.startListening,
-              ),
-              if (ctrl.statusInfo.message != null &&
-                  ctrl.statusInfo.message!.isNotEmpty)
-                const SizedBox(height: 12),
-              if (!cfg.captionsEnabled)
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: cfg.highContrast
-                        ? colors.surface
-                        : colors.tertiaryContainer,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: borderColor,
-                      width: cfg.highContrast ? 2 : 1,
-                    ),
+                metrics: [
+                  (
+                    label: 'Speech Locale',
+                    value: cfg.effectiveLocale.toUpperCase(),
                   ),
-                  child: Text(
-                    'Live captions are currently disabled in accessibility preferences.',
-                    style: TextStyle(
-                      fontSize: 15 * scale,
-                      fontWeight: FontWeight.w600,
-                      color: cfg.highContrast
-                          ? colors.onSurface
-                          : colors.onTertiaryContainer,
-                    ),
+                  (
+                    label: 'Captured Lines',
+                    value: '${ctrl.finalSegments.length}',
                   ),
-                )
-              else ...[
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    FilledButton.icon(
-                      onPressed:
-                          ctrl.statusInfo.status == SignFeatureStatus.loading
-                          ? null
-                          : ctrl.toggleListening,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(168, 48),
+                  (label: 'Storage Policy', value: 'None (Ephemeral)'),
+                ],
+                tags: const ['Accessible Captions', 'Coordinated Audio'],
+              );
+
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 880;
+            return SingleChildScrollView(
+              padding: EdgeInsets.all(palette.pagePadding),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1180),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      CommunicationStatusBanner(
+                        stateInfo: ctrl.statusInfo,
+                        highContrast: cfg.highContrast,
+                        sensoryFriendlyMode: cfg.sensoryFriendlyMode,
+                        textScale: scale,
+                        onRetry: ctrl.startListening,
                       ),
-                      icon: Icon(ctrl.isListening ? Icons.mic_off : Icons.mic),
-                      label: Text(
-                        ctrl.isListening ? 'Stop Listening' : 'Start Listening',
-                      ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: ctrl.hasCaptions ? ctrl.clearCaptions : null,
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(112, 48),
-                      ),
-                      icon: const Icon(Icons.delete_outline),
-                      label: const Text('Clear'),
-                    ),
-                    if (!cfg.simplifiedLayout)
-                      Chip(
-                        avatar: const Icon(Icons.lock_outline, size: 16),
-                        label: Text(
-                          'Ephemeral · Not Saved',
-                          style: TextStyle(fontSize: 12 * scale),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Semantics(
-                  container: true,
-                  liveRegion: true,
-                  label: 'Live Captions Transcript',
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 190),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: cfg.highContrast
-                          ? colors.surface
-                          : cfg.sensoryFriendlyMode
-                          ? colors.surfaceContainerLow
-                          : colors.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: borderColor,
-                        width: cfg.highContrast ? 2.5 : 1.2,
-                      ),
-                    ),
-                    child: !ctrl.hasCaptions
-                        ? Center(
-                            child: Text(
-                              ctrl.isListening
-                                  ? 'Listening for speech...'
-                                  : 'Tap "Start Listening" to stream live captions.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 17 * scale,
-                                color: colors.onSurfaceVariant,
+                      if (ctrl.statusInfo.message != null &&
+                          ctrl.statusInfo.message!.isNotEmpty)
+                        SizedBox(height: palette.itemSpacing),
+                      if (isWide)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 7, child: transcriptCard),
+                            SizedBox(width: palette.sectionSpacing),
+                            Expanded(
+                              flex: 5,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  replyCard,
+                                  if (sessionBrief != null) ...[
+                                    SizedBox(height: palette.itemSpacing + 4),
+                                    sessionBrief,
+                                  ],
+                                ],
                               ),
                             ),
-                          )
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (final segment in ctrl.finalSegments)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: Text(
-                                    segment.text,
-                                    style: TextStyle(
-                                      fontSize: 19 * scale,
-                                      height: 1.4,
-                                      fontWeight: FontWeight.w600,
-                                      color: colors.onSurface,
-                                    ),
-                                  ),
-                                ),
-                              if (ctrl.activeInterimSegment != null)
-                                Text(
-                                  ctrl.activeInterimSegment!.text,
-                                  style: TextStyle(
-                                    fontSize: 19 * scale,
-                                    height: 1.4,
-                                    fontStyle: FontStyle.italic,
-                                    color: cfg.highContrast
-                                        ? colors.onSurface
-                                        : colors.primary,
-                                  ),
-                                ),
-                            ],
-                          ),
+                          ],
+                        )
+                      else ...[
+                        transcriptCard,
+                        SizedBox(height: palette.itemSpacing + 4),
+                        replyCard,
+                        if (sessionBrief != null) ...[
+                          SizedBox(height: palette.itemSpacing + 4),
+                          sessionBrief,
+                        ],
+                      ],
+                    ],
                   ),
                 ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildTranscriptCard({
+    required CaptionsController ctrl,
+    required SignEditorialPalette palette,
+    required double scale,
+  }) {
+    final cfg = ctrl.config;
+
+    return EditorialCard(
+      palette: palette,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          EditorialSectionHeader(
+            palette: palette,
+            eyebrow: 'LIVE SPEECH-TO-TEXT',
+            title: 'Real-Time Captions',
+            textScale: scale,
+            trailing: cfg.simplifiedLayout
+                ? null
+                : EditorialPillBadge(
+                    label: 'Ephemeral · Not Saved',
+                    backgroundColor: palette.secondaryBackground,
+                    foregroundColor: palette.textPrimary,
+                    borderColor: palette.border,
+                    borderWidth: palette.borderWidth,
+                    icon: Icons.lock_outline_rounded,
+                    textScale: scale,
+                  ),
+          ),
+          SizedBox(height: palette.itemSpacing + 2),
+          if (!cfg.captionsEnabled)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: palette.highContrast
+                    ? palette.cardBackground
+                    : palette.accentSurface,
+                borderRadius: BorderRadius.circular(
+                  SignEditorialPalette.radiusInput,
+                ),
+                border: Border.all(
+                  color: palette.highContrast
+                      ? palette.border
+                      : palette.accentBorder,
+                  width: palette.borderWidth,
+                ),
+              ),
+              child: Text(
+                'Live captions are currently disabled in accessibility preferences.',
+                style: TextStyle(
+                  fontSize: 15 * scale,
+                  fontWeight: FontWeight.w600,
+                  color: palette.highContrast
+                      ? palette.textPrimary
+                      : palette.onAccentSurface,
+                ),
+              ),
+            )
+          else ...[
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilledButton.icon(
+                  onPressed: ctrl.statusInfo.status == SignFeatureStatus.loading
+                      ? null
+                      : ctrl.toggleListening,
+                  icon: Icon(
+                    ctrl.isListening
+                        ? Icons.mic_off_rounded
+                        : Icons.mic_rounded,
+                    size: 19,
+                  ),
+                  label: Text(
+                    ctrl.isListening ? 'Stop Listening' : 'Start Listening',
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: ctrl.hasCaptions ? ctrl.clearCaptions : null,
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                  label: const Text('Clear'),
+                ),
               ],
-              const SizedBox(height: 18),
-              Container(
-                padding: const EdgeInsets.all(14),
+            ),
+            SizedBox(height: palette.itemSpacing + 4),
+            Semantics(
+              container: true,
+              liveRegion: true,
+              label: 'Live Captions Transcript',
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 220),
+                padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: cfg.highContrast
-                      ? colors.surface
-                      : colors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(14),
+                  color: palette.highContrast
+                      ? palette.cardBackground
+                      : palette.background,
+                  borderRadius: BorderRadius.circular(
+                    SignEditorialPalette.radiusStage,
+                  ),
                   border: Border.all(
-                    color: borderColor,
-                    width: cfg.highContrast ? 2 : 1,
+                    color: palette.border,
+                    width: palette.borderWidth,
                   ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'Typed Reply (Text-to-Speech)',
-                      style: TextStyle(
-                        fontSize: 15 * scale,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _replyController,
-                      minLines: 1,
-                      maxLines: 3,
-                      textInputAction: TextInputAction.send,
-                      onChanged: ctrl.setTypedMessage,
-                      onSubmitted: (value) => ctrl.speakTypedMessage(value),
-                      decoration: const InputDecoration(
-                        hintText: 'Type a message to speak aloud...',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 8,
+                    Row(
                       children: [
-                        FilledButton.icon(
-                          onPressed: _replyController.text.trim().isEmpty
-                              ? null
-                              : () => ctrl.speakTypedMessage(
-                                  _replyController.text,
-                                ),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(150, 48),
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: ctrl.isListening
+                                ? (palette.highContrast
+                                      ? palette.textPrimary
+                                      : palette.successAccent)
+                                : palette.textSecondary,
                           ),
-                          icon: const Icon(Icons.volume_up),
-                          label: const Text('Speak Reply'),
                         ),
-                        OutlinedButton.icon(
-                          onPressed: ctrl.stopSpeaking,
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(120, 48),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            ctrl.isListening
+                                ? 'STREAMING SPEECH'
+                                : 'TRANSCRIPT STAGE',
+                            style: SignEditorialTheme.eyebrowStyle(
+                              palette,
+                              scale,
+                            ),
                           ),
-                          icon: const Icon(Icons.stop),
-                          label: const Text('Stop Audio'),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 14),
+                    if (!ctrl.hasCaptions)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 42),
+                        child: Text(
+                          ctrl.isListening
+                              ? 'Listening for speech...'
+                              : 'Tap "Start Listening" to stream live captions.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 16.5 * scale,
+                            height: 1.45,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      )
+                    else ...[
+                      for (final segment in ctrl.finalSegments)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Text(
+                            segment.text,
+                            style: TextStyle(
+                              fontSize: 19 * scale,
+                              height: 1.42,
+                              fontWeight: FontWeight.w600,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                        ),
+                      if (ctrl.activeInterimSegment != null)
+                        Text(
+                          ctrl.activeInterimSegment!.text,
+                          style: TextStyle(
+                            fontSize: 19 * scale,
+                            height: 1.42,
+                            fontStyle: FontStyle.italic,
+                            color: palette.highContrast
+                                ? palette.textPrimary
+                                : palette.accent,
+                          ),
+                        ),
+                    ],
                   ],
                 ),
               ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReplyCard({
+    required CaptionsController ctrl,
+    required SignEditorialPalette palette,
+    required double scale,
+  }) {
+    return EditorialCard(
+      palette: palette,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          EditorialSectionHeader(
+            palette: palette,
+            eyebrow: 'VOICE SYNTHESIS',
+            title: 'Typed Reply (Text-to-Speech)',
+            textScale: scale,
+          ),
+          SizedBox(height: palette.itemSpacing + 2),
+          TextField(
+            controller: _replyController,
+            minLines: 2,
+            maxLines: 4,
+            textInputAction: TextInputAction.send,
+            onChanged: ctrl.setTypedMessage,
+            onSubmitted: (value) => ctrl.speakTypedMessage(value),
+            decoration: const InputDecoration(
+              hintText: 'Type a message to speak aloud...',
+            ),
+          ),
+          SizedBox(height: palette.itemSpacing + 2),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: _replyController.text.trim().isEmpty
+                    ? null
+                    : () => ctrl.speakTypedMessage(_replyController.text),
+                icon: const Icon(Icons.volume_up_rounded, size: 18),
+                label: const Text('Speak Reply'),
+              ),
+              OutlinedButton.icon(
+                onPressed: ctrl.stopSpeaking,
+                icon: const Icon(Icons.stop_rounded, size: 18),
+                label: const Text('Stop Audio'),
+              ),
             ],
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 }

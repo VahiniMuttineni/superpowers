@@ -6,6 +6,8 @@ import '../models/sign_avatar_playback_state.dart';
 import '../models/sign_token.dart';
 import '../services/keyframed_sign_avatar_service.dart';
 import '../services/sign_avatar_service.dart';
+import '../theme/sign_editorial_theme.dart';
+import 'editorial_ui_primitives.dart';
 
 /// Embeddable contract widget owned exclusively by Member 3 for rendering the
 /// virtual 3D ISL sign-language avatar or an accessible fallback card.
@@ -20,6 +22,8 @@ class SignAvatarViewContract extends StatefulWidget {
     this.sourceText,
     this.rendererAvailable = true,
     this.fingerspellingActive = false,
+    this.canReplay = false,
+    this.onReplay,
     this.onUnsupportedToken,
     this.onRetry,
   });
@@ -32,6 +36,8 @@ class SignAvatarViewContract extends StatefulWidget {
   final String? sourceText;
   final bool rendererAvailable;
   final bool fingerspellingActive;
+  final bool canReplay;
+  final VoidCallback? onReplay;
   final void Function(SignToken token)? onUnsupportedToken;
   final VoidCallback? onRetry;
 
@@ -61,20 +67,13 @@ class _SignAvatarViewContractState extends State<SignAvatarViewContract> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final palette = SignEditorialPalette.maybeFromContext(
+      context,
+      highContrast: widget.highContrast,
+      sensoryFriendlyMode: widget.sensoryFriendlyMode,
+      reduceMotion: widget.reduceMotion,
+    );
     final scale = widget.textScale.clamp(0.8, 2.0).toDouble();
-
-    final surfaceColor = widget.highContrast
-        ? colors.surface
-        : widget.sensoryFriendlyMode
-        ? colors.surfaceContainerLow
-        : colors.surfaceContainerHighest;
-    final borderColor = widget.highContrast
-        ? colors.onSurface
-        : colors.outlineVariant;
-    final foregroundColor = colors.onSurface;
-    final accentColor = widget.highContrast ? colors.onSurface : colors.primary;
 
     return ValueListenableBuilder<SignAvatarPlaybackState>(
       valueListenable: widget.avatarService.playbackState,
@@ -98,6 +97,16 @@ class _SignAvatarViewContractState extends State<SignAvatarViewContract> {
                 state.status != SignAvatarPlaybackStatus.error
             ? 'Unavailable'
             : _statusLabel(state.status);
+        final effectiveBadgeStatus =
+            !widget.rendererAvailable &&
+                state.status != SignAvatarPlaybackStatus.error
+            ? SignAvatarPlaybackStatus.error
+            : state.status;
+        final showReplay =
+            widget.onReplay != null &&
+            (widget.canReplay || state.totalTokens > 0) &&
+            state.status != SignAvatarPlaybackStatus.loading;
+        final showControls = _hasPlaybackControls(state.status) || showReplay;
 
         return Semantics(
           container: true,
@@ -105,20 +114,16 @@ class _SignAvatarViewContractState extends State<SignAvatarViewContract> {
               'Virtual 3D ISL Sign Avatar viewport. Status: $statusLabel.'
               '${activeGloss != null ? ' Active sign: $activeGloss.' : ''}'
               '${widget.sourceText != null && widget.sourceText!.trim().isNotEmpty ? ' Source text: ${widget.sourceText}.' : ''}',
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: surfaceColor,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: borderColor,
-                width: widget.highContrast ? 2.5 : 1.2,
-              ),
-            ),
+          child: EditorialCard(
+            palette: palette,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Text(
+                  'VIRTUAL 3D ISL ANIMATION STAGE',
+                  style: SignEditorialTheme.eyebrowStyle(palette, scale),
+                ),
+                const SizedBox(height: 8),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
@@ -126,65 +131,80 @@ class _SignAvatarViewContractState extends State<SignAvatarViewContract> {
                   children: [
                     _StatusBadge(
                       label: statusLabel,
-                      status:
-                          !widget.rendererAvailable &&
-                              state.status != SignAvatarPlaybackStatus.error
-                          ? SignAvatarPlaybackStatus.error
-                          : state.status,
-                      highContrast: widget.highContrast,
+                      status: effectiveBadgeStatus,
+                      palette: palette,
+                      textScale: scale,
+                    ),
+                    EditorialPillBadge(
+                      label: widget.rendererAvailable
+                          ? 'ISL · Avatar'
+                          : 'ISL · Fallback',
+                      backgroundColor: palette.secondaryBackground,
+                      foregroundColor: palette.textPrimary,
+                      borderColor: palette.border,
+                      borderWidth: palette.borderWidth,
                       textScale: scale,
                     ),
                     if (widget.reduceMotion)
-                      Chip(
-                        label: Text(
-                          'Reduced Motion',
-                          style: TextStyle(fontSize: 11 * scale),
-                        ),
-                        visualDensity: VisualDensity.compact,
+                      EditorialPillBadge(
+                        label: 'Reduced Motion',
+                        backgroundColor: palette.background,
+                        foregroundColor: palette.textPrimary,
+                        borderColor: palette.border,
+                        borderWidth: palette.borderWidth,
+                        textScale: scale,
                       ),
                     if (widget.fingerspellingActive)
-                      Chip(
-                        label: Text(
-                          'Fingerspelling (A–Z Fallback)',
-                          style: TextStyle(fontSize: 11 * scale),
-                        ),
-                        visualDensity: VisualDensity.compact,
+                      EditorialPillBadge(
+                        label: 'Fingerspelling (A–Z Fallback)',
+                        backgroundColor: palette.accentSurface,
+                        foregroundColor: palette.onAccentSurface,
+                        borderColor: palette.accentBorder,
+                        borderWidth: palette.borderWidth,
+                        textScale: scale,
                       ),
-                    Chip(
-                      label: Text(
-                        widget.rendererAvailable
-                            ? 'ISL · Avatar'
-                            : 'ISL · Fallback',
-                        style: TextStyle(fontSize: 11 * scale),
-                      ),
-                      visualDensity: VisualDensity.compact,
-                    ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 _AvatarViewportStage(
                   state: state,
+                  palette: palette,
                   reduceMotion: widget.reduceMotion,
-                  highContrast: widget.highContrast,
-                  sensoryFriendlyMode: widget.sensoryFriendlyMode,
-                  accentColor: accentColor,
-                  foregroundColor: foregroundColor,
                   textScale: scale,
                   liveRendererView: liveRendererView,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 if (state.totalTokens > 0) ...[
-                  LinearProgressIndicator(
-                    value: state.progress.clamp(0.0, 1.0),
-                    minHeight: 8,
-                    borderRadius: BorderRadius.circular(4),
+                  Semantics(
+                    label:
+                        'Animation progress ${(state.progress.clamp(0.0, 1.0) * 100).round()} percent',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            SignEditorialPalette.radiusPill,
+                          ),
+                          child: LinearProgressIndicator(
+                            value: state.progress.clamp(0.0, 1.0),
+                            minHeight: 7,
+                            backgroundColor: palette.secondaryBackground,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              palette.highContrast
+                                  ? palette.textPrimary
+                                  : palette.accent,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 8),
                 ],
                 _ActiveGlossBar(
                   state: state,
+                  palette: palette,
                   textScale: scale,
-                  highContrast: widget.highContrast,
                 ),
                 if (widget.sourceText != null &&
                     widget.sourceText!.trim().isNotEmpty) ...[
@@ -194,30 +214,32 @@ class _SignAvatarViewContractState extends State<SignAvatarViewContract> {
                     style: TextStyle(
                       fontSize: 13 * scale,
                       fontWeight: FontWeight.w500,
-                      color: colors.onSurfaceVariant,
+                      color: palette.textSecondary,
                     ),
                   ),
                 ],
                 if (isUnsupported && state.activeToken != null) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   _UnsupportedSignFallbackCard(
                     token: state.activeToken!,
-                    highContrast: widget.highContrast,
+                    palette: palette,
                     textScale: scale,
                   ),
                 ],
                 if (isRendererUnavailable) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   _AvatarErrorBanner(
                     message:
                         state.errorMessage ??
                         '3D renderer unavailable — showing accessible text fallback${activeGloss != null ? ' for sign $activeGloss' : ''}.',
-                    highContrast: widget.highContrast,
+                    palette: palette,
                     textScale: scale,
                     onRetry: widget.onRetry,
                   ),
                 ],
-                if (_hasPlaybackControls(state.status)) ...[
+                if (showControls) ...[
+                  const SizedBox(height: 14),
+                  Divider(color: palette.border, height: 1, thickness: 1),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
@@ -228,20 +250,78 @@ class _SignAvatarViewContractState extends State<SignAvatarViewContract> {
                               SignAvatarPlaybackStatus.unsupportedFallback)
                         OutlinedButton.icon(
                           onPressed: widget.avatarService.pause,
-                          icon: const Icon(Icons.pause),
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: palette.cardBackground,
+                            foregroundColor: palette.textPrimary,
+                            shape: const StadiumBorder(),
+                            side: BorderSide(
+                              color: palette.border,
+                              width: palette.borderWidth,
+                            ),
+                            minimumSize: Size(104, palette.minTouchTarget),
+                          ),
+                          icon: const Icon(Icons.pause_rounded, size: 18),
                           label: const Text('Pause'),
                         ),
                       if (state.status == SignAvatarPlaybackStatus.paused)
                         FilledButton.icon(
                           onPressed: widget.avatarService.resume,
-                          icon: const Icon(Icons.play_arrow),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: palette.buttonPrimary,
+                            foregroundColor: palette.onButtonPrimary,
+                            shape: const StadiumBorder(),
+                            minimumSize: Size(112, palette.minTouchTarget),
+                          ),
+                          icon: const Icon(Icons.play_arrow_rounded, size: 18),
                           label: const Text('Resume'),
                         ),
-                      OutlinedButton.icon(
-                        onPressed: widget.avatarService.stop,
-                        icon: const Icon(Icons.stop),
-                        label: const Text('Stop'),
-                      ),
+                      if (showReplay)
+                        if (state.status ==
+                                SignAvatarPlaybackStatus.completed ||
+                            state.status == SignAvatarPlaybackStatus.idle)
+                          FilledButton.icon(
+                            onPressed: widget.onReplay,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: palette.buttonPrimary,
+                              foregroundColor: palette.onButtonPrimary,
+                              shape: const StadiumBorder(),
+                              minimumSize: Size(112, palette.minTouchTarget),
+                            ),
+                            icon: const Icon(Icons.replay_rounded, size: 18),
+                            label: const Text('Replay'),
+                          )
+                        else
+                          OutlinedButton.icon(
+                            onPressed: widget.onReplay,
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: palette.cardBackground,
+                              foregroundColor: palette.textPrimary,
+                              shape: const StadiumBorder(),
+                              side: BorderSide(
+                                color: palette.border,
+                                width: palette.borderWidth,
+                              ),
+                              minimumSize: Size(104, palette.minTouchTarget),
+                            ),
+                            icon: const Icon(Icons.replay_rounded, size: 18),
+                            label: const Text('Replay'),
+                          ),
+                      if (_hasPlaybackControls(state.status))
+                        OutlinedButton.icon(
+                          onPressed: widget.avatarService.stop,
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: palette.cardBackground,
+                            foregroundColor: palette.textPrimary,
+                            shape: const StadiumBorder(),
+                            side: BorderSide(
+                              color: palette.border,
+                              width: palette.borderWidth,
+                            ),
+                            minimumSize: Size(100, palette.minTouchTarget),
+                          ),
+                          icon: const Icon(Icons.stop_rounded, size: 18),
+                          label: const Text('Stop'),
+                        ),
                     ],
                   ),
                 ],
@@ -276,78 +356,64 @@ class _StatusBadge extends StatelessWidget {
   const _StatusBadge({
     required this.label,
     required this.status,
-    required this.highContrast,
+    required this.palette,
     required this.textScale,
   });
 
   final String label;
   final SignAvatarPlaybackStatus status;
-  final bool highContrast;
+  final SignEditorialPalette palette;
   final double textScale;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final (bg, fg, icon) = switch (status) {
+    final (bg, border, fg, dot) = switch (status) {
       SignAvatarPlaybackStatus.playing => (
-        colors.primaryContainer,
-        colors.onPrimaryContainer,
-        Icons.accessibility_new,
-      ),
-      SignAvatarPlaybackStatus.unsupportedFallback => (
-        colors.tertiaryContainer,
-        colors.onTertiaryContainer,
-        Icons.text_fields,
-      ),
-      SignAvatarPlaybackStatus.error => (
-        colors.errorContainer,
-        colors.onErrorContainer,
-        Icons.error_outline,
-      ),
-      SignAvatarPlaybackStatus.loading => (
-        colors.secondaryContainer,
-        colors.onSecondaryContainer,
-        Icons.hourglass_top,
-      ),
-      SignAvatarPlaybackStatus.paused => (
-        colors.secondaryContainer,
-        colors.onSecondaryContainer,
-        Icons.pause_circle_outline,
+        palette.buttonPrimary,
+        palette.buttonPrimary,
+        palette.onButtonPrimary,
+        palette.highContrast ? palette.onButtonPrimary : palette.accent,
       ),
       SignAvatarPlaybackStatus.completed => (
-        colors.primaryContainer,
-        colors.onPrimaryContainer,
-        Icons.check_circle_outline,
+        palette.successSurface,
+        palette.successBorder,
+        palette.onSuccessSurface,
+        palette.successAccent,
+      ),
+      SignAvatarPlaybackStatus.unsupportedFallback => (
+        palette.accentSurface,
+        palette.accentBorder,
+        palette.onAccentSurface,
+        palette.accent,
+      ),
+      SignAvatarPlaybackStatus.error => (
+        palette.errorSurface,
+        palette.errorBorder,
+        palette.onErrorSurface,
+        palette.errorAccent,
+      ),
+      SignAvatarPlaybackStatus.loading || SignAvatarPlaybackStatus.paused => (
+        palette.secondaryBackground,
+        palette.border,
+        palette.textPrimary,
+        palette.accent,
       ),
       SignAvatarPlaybackStatus.idle => (
-        colors.surfaceContainerHigh,
-        colors.onSurface,
-        Icons.person_outline,
+        palette.successSurface,
+        palette.successBorder,
+        palette.onSuccessSurface,
+        palette.successAccent,
       ),
     };
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: highContrast ? colors.surface : bg,
-        borderRadius: BorderRadius.circular(20),
-        border: highContrast ? Border.all(color: colors.onSurface) : null,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 16, color: highContrast ? colors.onSurface : fg),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              color: highContrast ? colors.onSurface : fg,
-              fontWeight: FontWeight.w600,
-              fontSize: 12 * textScale,
-            ),
-          ),
-        ],
-      ),
+    return EditorialPillBadge(
+      label: label,
+      backgroundColor: palette.highContrast ? palette.cardBackground : bg,
+      foregroundColor: palette.highContrast ? palette.textPrimary : fg,
+      borderColor: palette.highContrast ? palette.border : border,
+      borderWidth: palette.borderWidth,
+      dotColor: palette.highContrast ? palette.textPrimary : dot,
+      textScale: textScale,
     );
   }
 }
@@ -355,99 +421,176 @@ class _StatusBadge extends StatelessWidget {
 class _AvatarViewportStage extends StatelessWidget {
   const _AvatarViewportStage({
     required this.state,
+    required this.palette,
     required this.reduceMotion,
-    required this.highContrast,
-    required this.sensoryFriendlyMode,
-    required this.accentColor,
-    required this.foregroundColor,
     required this.textScale,
     this.liveRendererView,
   });
 
   final SignAvatarPlaybackState state;
+  final SignEditorialPalette palette;
   final bool reduceMotion;
-  final bool highContrast;
-  final bool sensoryFriendlyMode;
-  final Color accentColor;
-  final Color foregroundColor;
   final double textScale;
   final Widget? liveRendererView;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final isSigning = state.status == SignAvatarPlaybackStatus.playing;
     final isLoading = state.status == SignAvatarPlaybackStatus.loading;
-    final stageBg = highContrast
-        ? colors.surface
-        : sensoryFriendlyMode
-        ? colors.surface
-        : colors.surfaceContainerLow;
+    final stageBg = palette.highContrast
+        ? palette.cardBackground
+        : palette.secondaryBackground;
 
     if (liveRendererView != null) {
       return Container(
-        height: 220,
+        height: 280,
         width: double.infinity,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: stageBg,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(SignEditorialPalette.radiusStage),
           border: Border.all(
-            color: highContrast ? foregroundColor : colors.outlineVariant,
-            width: highContrast ? 2 : 1,
+            color: palette.border,
+            width: palette.borderWidth,
           ),
         ),
-        child: liveRendererView,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            liveRendererView!,
+            if (isLoading)
+              Container(
+                color: palette.background.withAlpha(210),
+                alignment: Alignment.center,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(
+                      strokeWidth: 2.6,
+                      color: palette.buttonPrimary,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Preparing 3D Humanoid Avatar...',
+                      style: TextStyle(
+                        fontSize: 13.5 * textScale,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
       );
     }
 
     final figure = SizedBox(
-      height: 170,
+      height: 212,
       width: double.infinity,
-      child: CustomPaint(
-        painter: _AvatarSilhouettePainter(
-          primaryColor: accentColor,
-          outlineColor: foregroundColor,
-          isSigningPose: isSigning,
-          poseSeed: state.activeIndex,
-          highContrast: highContrast,
-        ),
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              isLoading
-                  ? 'Loading 3D ISL Avatar...'
-                  : state.activeToken != null
-                  ? 'ISL Gloss: ${state.activeToken!.gloss}'
-                  : '3D Human Sign Avatar Placeholder (ISL)',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13 * textScale,
-                fontWeight: FontWeight.w600,
-                color: foregroundColor,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _AvatarSilhouettePainter(
+                primaryColor: palette.highContrast
+                    ? palette.textPrimary
+                    : palette.buttonPrimary,
+                accentColor: palette.highContrast
+                    ? palette.textPrimary
+                    : palette.accent,
+                outlineColor: palette.textPrimary,
+                isSigningPose: isSigning,
+                poseSeed: state.activeIndex,
+                highContrast: palette.highContrast,
               ),
             ),
           ),
-        ),
+          if (isLoading)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: palette.cardBackground.withAlpha(235),
+                borderRadius: BorderRadius.circular(
+                  SignEditorialPalette.radiusInput,
+                ),
+                border: Border.all(
+                  color: palette.border,
+                  width: palette.borderWidth,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: palette.buttonPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      'Loading 3D ISL Avatar...',
+                      style: TextStyle(
+                        fontSize: 12.5 * textScale,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              decoration: BoxDecoration(
+                color: palette.cardBackground,
+                borderRadius: BorderRadius.circular(
+                  SignEditorialPalette.radiusPill,
+                ),
+                border: Border.all(
+                  color: palette.border,
+                  width: palette.borderWidth,
+                ),
+              ),
+              child: Text(
+                isLoading
+                    ? 'Initializing Avatar...'
+                    : state.activeToken != null
+                    ? 'ISL Gloss: ${state.activeToken!.gloss}'
+                    : '3D Human Sign Avatar Placeholder (ISL)',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12 * textScale,
+                  fontWeight: FontWeight.w600,
+                  color: palette.textPrimary,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
 
     return Container(
       decoration: BoxDecoration(
         color: stageBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: highContrast ? foregroundColor : colors.outlineVariant,
-          width: highContrast ? 2 : 1,
-        ),
+        borderRadius: BorderRadius.circular(SignEditorialPalette.radiusStage),
+        border: Border.all(color: palette.border, width: palette.borderWidth),
       ),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(16),
       child: reduceMotion
           ? figure
           : AnimatedScale(
-              duration: const Duration(milliseconds: 220),
+              duration: palette.animationDuration,
               scale: isSigning ? 1.02 : 1.0,
               child: figure,
             ),
@@ -458,6 +601,7 @@ class _AvatarViewportStage extends StatelessWidget {
 class _AvatarSilhouettePainter extends CustomPainter {
   const _AvatarSilhouettePainter({
     required this.primaryColor,
+    required this.accentColor,
     required this.outlineColor,
     required this.isSigningPose,
     required this.poseSeed,
@@ -465,6 +609,7 @@ class _AvatarSilhouettePainter extends CustomPainter {
   });
 
   final Color primaryColor;
+  final Color accentColor;
   final Color outlineColor;
   final bool isSigningPose;
   final int poseSeed;
@@ -475,38 +620,38 @@ class _AvatarSilhouettePainter extends CustomPainter {
     final centerX = size.width / 2;
     final bodyPaint = Paint()
       ..color = highContrast
-          ? outlineColor.withAlpha(30)
-          : primaryColor.withAlpha(42)
+          ? outlineColor.withAlpha(24)
+          : accentColor.withAlpha(46)
       ..style = PaintingStyle.fill;
     final strokePaint = Paint()
       ..color = highContrast ? outlineColor : primaryColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = highContrast ? 3.0 : 2.4
+      ..strokeWidth = highContrast ? 2.8 : 2.2
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
     // Head
-    final headCenter = Offset(centerX, 34);
-    canvas.drawCircle(headCenter, 18, bodyPaint);
-    canvas.drawCircle(headCenter, 18, strokePaint);
+    final headCenter = Offset(centerX, 38);
+    canvas.drawCircle(headCenter, 19, bodyPaint);
+    canvas.drawCircle(headCenter, 19, strokePaint);
 
     // Torso
     final torsoRect = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: Offset(centerX, 88), width: 64, height: 64),
-      const Radius.circular(16),
+      Rect.fromCenter(center: Offset(centerX, 94), width: 68, height: 68),
+      const Radius.circular(18),
     );
     canvas.drawRRect(torsoRect, bodyPaint);
     canvas.drawRRect(torsoRect, strokePaint);
 
-    // Signing arm posture changes subtly per token index when signing.
-    final lift = isSigningPose ? (poseSeed.isEven ? 24.0 : 14.0) : 0.0;
-    final leftShoulder = Offset(centerX - 32, 66);
-    final leftElbow = Offset(centerX - 54, 92 - lift * 0.4);
-    final leftHand = Offset(centerX - 24, 88 - lift);
+    // Signing arm posture shifts cleanly per active token index.
+    final lift = isSigningPose ? (poseSeed.isEven ? 26.0 : 15.0) : 0.0;
+    final leftShoulder = Offset(centerX - 34, 72);
+    final leftElbow = Offset(centerX - 58, 100 - lift * 0.4);
+    final leftHand = Offset(centerX - 28, 94 - lift);
 
-    final rightShoulder = Offset(centerX + 32, 66);
-    final rightElbow = Offset(centerX + 54, 92 - lift * 0.5);
-    final rightHand = Offset(centerX + 24, 84 - lift);
+    final rightShoulder = Offset(centerX + 34, 72);
+    final rightElbow = Offset(centerX + 58, 100 - lift * 0.5);
+    final rightHand = Offset(centerX + 28, 90 - lift);
 
     final armsPath = Path()
       ..moveTo(leftShoulder.dx, leftShoulder.dy)
@@ -517,7 +662,9 @@ class _AvatarSilhouettePainter extends CustomPainter {
       ..lineTo(rightHand.dx, rightHand.dy);
 
     canvas.drawPath(armsPath, strokePaint);
+    canvas.drawCircle(leftHand, 6, bodyPaint);
     canvas.drawCircle(leftHand, 6, strokePaint);
+    canvas.drawCircle(rightHand, 6, bodyPaint);
     canvas.drawCircle(rightHand, 6, strokePaint);
   }
 
@@ -527,6 +674,7 @@ class _AvatarSilhouettePainter extends CustomPainter {
         oldDelegate.poseSeed != poseSeed ||
         oldDelegate.highContrast != highContrast ||
         oldDelegate.primaryColor != primaryColor ||
+        oldDelegate.accentColor != accentColor ||
         oldDelegate.outlineColor != outlineColor;
   }
 }
@@ -534,28 +682,26 @@ class _AvatarSilhouettePainter extends CustomPainter {
 class _ActiveGlossBar extends StatelessWidget {
   const _ActiveGlossBar({
     required this.state,
+    required this.palette,
     required this.textScale,
-    required this.highContrast,
   });
 
   final SignAvatarPlaybackState state;
+  final SignEditorialPalette palette;
   final double textScale;
-  final bool highContrast;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final token = state.activeToken;
 
     if (token == null) {
       return Text(
-        'Enter English text below to preview an ISL sign sequence.',
-        style: TextStyle(
-          fontSize: 13 * textScale,
-          color: colors.onSurfaceVariant,
-        ),
+        'Enter an English sentence and tap Translate to Sign to animate the 3D ISL avatar.',
+        style: SignEditorialTheme.bodyMutedStyle(palette, textScale, size: 13),
       );
     }
+
+    final pct = (state.progress.clamp(0.0, 1.0) * 100).round();
 
     return Row(
       children: [
@@ -563,29 +709,24 @@ class _ActiveGlossBar extends StatelessWidget {
           child: Text(
             'Active Gloss: ${token.gloss}',
             style: TextStyle(
-              fontSize: 15 * textScale,
+              fontSize: 15.5 * textScale,
               fontWeight: FontWeight.w700,
-              color: colors.onSurface,
+              letterSpacing: -0.2,
+              color: palette.textPrimary,
             ),
           ),
         ),
-        if (state.totalTokens > 0)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: highContrast ? colors.onSurface : colors.outlineVariant,
-              ),
-            ),
-            child: Text(
-              '${state.activeIndex + 1} / ${state.totalTokens}',
-              style: TextStyle(
-                fontSize: 12 * textScale,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+        if (state.totalTokens > 0) ...[
+          const SizedBox(width: 8),
+          EditorialPillBadge(
+            label: '${state.activeIndex + 1} / ${state.totalTokens} · $pct%',
+            backgroundColor: palette.secondaryBackground,
+            foregroundColor: palette.textPrimary,
+            borderColor: palette.border,
+            borderWidth: palette.borderWidth,
+            textScale: textScale,
           ),
+        ],
       ],
     );
   }
@@ -594,37 +735,39 @@ class _ActiveGlossBar extends StatelessWidget {
 class _UnsupportedSignFallbackCard extends StatelessWidget {
   const _UnsupportedSignFallbackCard({
     required this.token,
-    required this.highContrast,
+    required this.palette,
     required this.textScale,
   });
 
   final SignToken token;
-  final bool highContrast;
+  final SignEditorialPalette palette;
   final double textScale;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return Semantics(
       liveRegion: true,
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: highContrast ? colors.surface : colors.tertiaryContainer,
-          borderRadius: BorderRadius.circular(12),
+          color: palette.highContrast
+              ? palette.cardBackground
+              : palette.accentSurface,
+          borderRadius: BorderRadius.circular(SignEditorialPalette.radiusInput),
           border: Border.all(
-            color: highContrast ? colors.onSurface : colors.tertiary,
-            width: highContrast ? 2 : 1,
+            color: palette.highContrast ? palette.border : palette.accentBorder,
+            width: palette.borderWidth,
           ),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(
-              Icons.info_outline,
-              color: highContrast
-                  ? colors.onSurface
-                  : colors.onTertiaryContainer,
+              Icons.info_outline_rounded,
+              size: 19,
+              color: palette.highContrast
+                  ? palette.textPrimary
+                  : palette.accent,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -633,9 +776,10 @@ class _UnsupportedSignFallbackCard extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 13 * textScale,
                   fontWeight: FontWeight.w600,
-                  color: highContrast
-                      ? colors.onSurface
-                      : colors.onTertiaryContainer,
+                  height: 1.35,
+                  color: palette.highContrast
+                      ? palette.textPrimary
+                      : palette.onAccentSurface,
                 ),
               ),
             ),
@@ -649,34 +793,38 @@ class _UnsupportedSignFallbackCard extends StatelessWidget {
 class _AvatarErrorBanner extends StatelessWidget {
   const _AvatarErrorBanner({
     required this.message,
-    required this.highContrast,
+    required this.palette,
     required this.textScale,
     this.onRetry,
   });
 
   final String message;
-  final bool highContrast;
+  final SignEditorialPalette palette;
   final double textScale;
   final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: highContrast ? colors.surface : colors.errorContainer,
-        borderRadius: BorderRadius.circular(12),
+        color: palette.highContrast
+            ? palette.cardBackground
+            : palette.errorSurface,
+        borderRadius: BorderRadius.circular(SignEditorialPalette.radiusInput),
         border: Border.all(
-          color: highContrast ? colors.onSurface : colors.error,
-          width: highContrast ? 2 : 1,
+          color: palette.highContrast ? palette.border : palette.errorBorder,
+          width: palette.borderWidth,
         ),
       ),
       child: Row(
         children: [
           Icon(
-            Icons.error_outline,
-            color: highContrast ? colors.onSurface : colors.onErrorContainer,
+            Icons.error_outline_rounded,
+            size: 19,
+            color: palette.highContrast
+                ? palette.textPrimary
+                : palette.errorAccent,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -684,14 +832,36 @@ class _AvatarErrorBanner extends StatelessWidget {
               message,
               style: TextStyle(
                 fontSize: 13 * textScale,
-                color: highContrast
-                    ? colors.onSurface
-                    : colors.onErrorContainer,
+                height: 1.35,
+                color: palette.highContrast
+                    ? palette.textPrimary
+                    : palette.onErrorSurface,
               ),
             ),
           ),
-          if (onRetry != null)
-            TextButton(onPressed: onRetry, child: const Text('Retry')),
+          if (onRetry != null) ...[
+            const SizedBox(width: 8),
+            OutlinedButton(
+              onPressed: onRetry,
+              style: OutlinedButton.styleFrom(
+                backgroundColor: palette.cardBackground,
+                foregroundColor: palette.textPrimary,
+                minimumSize: const Size(76, 40),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                shape: const StadiumBorder(),
+                side: BorderSide(
+                  color: palette.highContrast
+                      ? palette.border
+                      : palette.errorBorder,
+                  width: palette.borderWidth,
+                ),
+              ),
+              child: const Text('Retry'),
+            ),
+          ],
         ],
       ),
     );

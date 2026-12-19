@@ -3,20 +3,23 @@
 import 'package:flutter/material.dart';
 
 import '../models/feature_view_status.dart';
+import '../theme/sign_editorial_theme.dart';
 
 /// Displays standard loading, error (with optional retry), unavailable, or
-/// concise status guidance following the Samanvaya 4-state feature convention.
+/// concise status guidance styled with Samanvaya's warm editorial palette.
 class CommunicationStatusBanner extends StatelessWidget {
   const CommunicationStatusBanner({
     super.key,
     required this.stateInfo,
     this.highContrast = false,
+    this.sensoryFriendlyMode = false,
     this.textScale = 1.0,
     this.onRetry,
   });
 
   final SignFeatureStateInfo stateInfo;
   final bool highContrast;
+  final bool sensoryFriendlyMode;
   final double textScale;
   final VoidCallback? onRetry;
 
@@ -28,27 +31,41 @@ class CommunicationStatusBanner extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final colors = Theme.of(context).colorScheme;
-    final (bg, fg, icon) = switch (stateInfo.status) {
+    final palette = SignEditorialPalette.maybeFromContext(
+      context,
+      highContrast: highContrast,
+      sensoryFriendlyMode: sensoryFriendlyMode,
+    );
+    final safeScale = textScale.clamp(0.8, 2.0).toDouble();
+
+    final (bg, border, fg, iconColor, icon) = switch (stateInfo.status) {
       SignFeatureStatus.loading => (
-        colors.secondaryContainer,
-        colors.onSecondaryContainer,
-        Icons.hourglass_top,
+        palette.secondaryBackground,
+        palette.border,
+        palette.textPrimary,
+        palette.textSecondary,
+        Icons.hourglass_top_rounded,
       ),
       SignFeatureStatus.success => (
-        colors.surfaceContainerHigh,
-        colors.onSurface,
-        Icons.check_circle_outline,
+        palette.successSurface,
+        palette.successBorder,
+        palette.onSuccessSurface,
+        palette.successAccent,
+        Icons.check_circle_outline_rounded,
       ),
       SignFeatureStatus.error => (
-        colors.errorContainer,
-        colors.onErrorContainer,
-        Icons.error_outline,
+        palette.errorSurface,
+        palette.errorBorder,
+        palette.onErrorSurface,
+        palette.errorAccent,
+        Icons.error_outline_rounded,
       ),
       SignFeatureStatus.unavailable => (
-        colors.tertiaryContainer,
-        colors.onTertiaryContainer,
-        Icons.info_outline,
+        palette.accentSurface,
+        palette.accentBorder,
+        palette.onAccentSurface,
+        palette.accent,
+        Icons.info_outline_rounded,
       ),
     };
 
@@ -66,13 +83,13 @@ class CommunicationStatusBanner extends StatelessWidget {
       liveRegion: stateInfo.status != SignFeatureStatus.success,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: highContrast ? colors.surface : bg,
-          borderRadius: BorderRadius.circular(12),
+          color: highContrast ? palette.cardBackground : bg,
+          borderRadius: BorderRadius.circular(SignEditorialPalette.radiusInput),
           border: Border.all(
-            color: highContrast ? colors.onSurface : colors.outlineVariant,
-            width: highContrast ? 2 : 1,
+            color: highContrast ? palette.border : border,
+            width: palette.borderWidth,
           ),
         ),
         child: Row(
@@ -83,26 +100,50 @@ class CommunicationStatusBanner extends StatelessWidget {
                 height: 18,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.2,
-                  color: highContrast ? colors.onSurface : fg,
+                  color: highContrast ? palette.textPrimary : fg,
                 ),
               )
             else
-              Icon(icon, size: 20, color: highContrast ? colors.onSurface : fg),
-            const SizedBox(width: 10),
+              Icon(
+                icon,
+                size: 19,
+                color: highContrast ? palette.textPrimary : iconColor,
+              ),
+            const SizedBox(width: 12),
             Expanded(
               child: Text(
                 displayText,
                 style: TextStyle(
-                  fontSize: 13 * textScale.clamp(0.8, 2.0),
+                  fontSize: 13.5 * safeScale,
                   fontWeight: FontWeight.w500,
-                  color: highContrast ? colors.onSurface : fg,
+                  height: 1.35,
+                  color: highContrast ? palette.textPrimary : fg,
                 ),
               ),
             ),
             if (stateInfo.status == SignFeatureStatus.error &&
                 stateInfo.canRetry &&
-                onRetry != null)
-              TextButton(onPressed: onRetry, child: const Text('Retry')),
+                onRetry != null) ...[
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: onRetry,
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: palette.cardBackground,
+                  foregroundColor: palette.textPrimary,
+                  minimumSize: const Size(76, 40),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  shape: const StadiumBorder(),
+                  side: BorderSide(
+                    color: highContrast ? palette.border : border,
+                    width: palette.borderWidth,
+                  ),
+                ),
+                child: const Text('Retry'),
+              ),
+            ],
           ],
         ),
       ),

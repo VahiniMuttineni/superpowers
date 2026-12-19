@@ -7,6 +7,7 @@ import '../models/sign_avatar_playback_state.dart';
 import '../models/sign_communication_config.dart';
 import '../models/sign_token.dart';
 import '../services/bundled_text_to_sign_service.dart';
+import '../services/mock_text_to_sign_service.dart';
 import '../services/sign_avatar_service.dart';
 import '../services/sign_communication_exceptions.dart';
 import '../services/text_to_sign_service.dart';
@@ -22,6 +23,8 @@ class TextToSignController extends ChangeNotifier {
     _signAvatarService.playbackState.addListener(_onAvatarStateChanged);
   }
 
+  static const int _maxRecentSequences = 5;
+
   final TextToSignService _textToSignService;
   final SignAvatarService _signAvatarService;
 
@@ -33,6 +36,7 @@ class TextToSignController extends ChangeNotifier {
   bool _allowFingerspellingFallback;
   List<String> _fingerspelledWords = const [];
   List<SignToken> _playbackTokens = const [];
+  final List<SignSequenceResult> _recentSequences = [];
   bool _isDisposed = false;
 
   SignCommunicationConfig get config => _config;
@@ -44,6 +48,17 @@ class TextToSignController extends ChangeNotifier {
   List<String> get fingerspelledWords => _fingerspelledWords;
   List<SignToken> get playbackTokens => _playbackTokens;
   bool get usedFingerspellingFallback => _fingerspelledWords.isNotEmpty;
+  bool get canReplay => _playbackTokens.isNotEmpty;
+  bool get isMockMode => _textToSignService is MockTextToSignService;
+  bool get isClipPackUnavailable =>
+      _textToSignService is BundledTextToSignService &&
+      !_textToSignService.isAnimationPackAvailable;
+
+  /// Ephemeral in-memory history of recent translations in the active session.
+  /// Never persisted to disk or synced to backend storage.
+  List<SignSequenceResult> get recentSequences =>
+      List.unmodifiable(_recentSequences);
+
   List<String> get supportedVocabulary =>
       _textToSignService.supportedVocabulary;
   SignAvatarService get avatarService => _signAvatarService;
@@ -143,6 +158,8 @@ class TextToSignController extends ChangeNotifier {
       return;
     }
 
+    _recordRecentSequence(sequence);
+
     final resolvedTokens = <SignToken>[];
     final fingerspelled = <String>[];
 
@@ -171,44 +188,24 @@ class TextToSignController extends ChangeNotifier {
     _playbackTokens = List.unmodifiable(resolvedTokens);
     _fingerspelledWords = List.unmodifiable(fingerspelled);
 
-    final textToSignService = _textToSignService;
-    final clipPackUnavailable =
-        textToSignService is BundledTextToSignService &&
-        !textToSignService.isAnimationPackAvailable;
-
-    if (clipPackUnavailable && _playbackTokens.every((t) => !t.isSupported)) {
-      _statusInfo = SignFeatureStateInfo.unavailable(
-        textToSignService.availabilityMessage ??
-            BundledTextToSignService.defaultUnavailableMessage,
-      );
-    } else if (fingerspelled.isNotEmpty) {
-      _statusInfo = SignFeatureStateInfo.success(
-        'Playing verified ISL words with A–Z fingerspelling fallback for '
-        'unsupported word(s): ${sequence.unsupportedWords.join(', ')}. '
-        'Fingerspelling is letter spelling, not a grammatical ISL sentence.',
-      );
-    } else if (sequence.hasUnsupportedWords) {
-      _statusInfo = SignFeatureStateInfo.success(
-        'Playing ISL signs (${sequence.unsupportedWords.length} word(s) shown with text fallback).',
-      );
-    } else {
-      _statusInfo = const SignFeatureStateInfo.success(
-        'Playing ISL sign sequence.',
-      );
-    }
+    _updatePrePlaybackStatus(sequence, fingerspelled);
     _notifySafely();
 
-    try {
-      await _signAvatarService.playSequence(_playbackTokens);
-    } on SignCommunicationServiceException catch (e) {
-      _statusInfo = e.isUnavailable
-          ? SignFeatureStateInfo.unavailable(e.message)
-          : SignFeatureStateInfo.error(e.message);
-      _notifySafely();
-    } catch (e) {
-      _statusInfo = SignFeatureStateInfo.error('Avatar playback failed: $e');
-      _notifySafely();
+    await _startAvatarPlayback();
+  }
+
+  /// Replays the most recently converted ISL token sequence without re-parsing.
+  Future<void> replayLast() async {
+    if (_isDisposed || _playbackTokens.isEmpty) {
+      return;
     }
+    _latestUnsupportedToken = null;
+    final result = _lastResult;
+    if (result != null) {
+      _updatePrePlaybackStatus(result, _fingerspelledWords);
+    }
+    _notifySafely();
+    await _startAvatarPlayback();
   }
 
   Future<void> pausePlayback() => _signAvatarService.pause();
@@ -225,6 +222,14 @@ class TextToSignController extends ChangeNotifier {
     _notifySafely();
   }
 
+  void clearRecentSequences() {
+    if (_isDisposed || _recentSequences.isEmpty) {
+      return;
+    }
+    _recentSequences.clear();
+    _notifySafely();
+  }
+
   Future<void> clear() async {
     if (_isDisposed) {
       return;
@@ -237,6 +242,69 @@ class TextToSignController extends ChangeNotifier {
     await _signAvatarService.stop();
     _statusInfo = const SignFeatureStateInfo.success();
     _notifySafely();
+  }
+
+  void _recordRecentSequence(SignSequenceResult sequence) {
+    final normalized = sequence.sourceText.trim().toLowerCase();
+    _recentSequences.removeWhere(
+      (existing) => existing.sourceText.trim().toLowerCase() == normalized,
+    );
+    _recentSequences.insert(0, sequence);
+    if (_recentSequences.length > _maxRecentSequences) {
+      _recentSequences.removeRange(
+        _maxRecentSequences,
+        _recentSequences.length,
+      );
+    }
+  }
+
+  void _updatePrePlaybackStatus(
+    SignSequenceResult sequence,
+    List<String> fingerspelled,
+  ) {
+    final textToSignService = _textToSignService;
+    final clipPackUnavailable =
+        textToSignService is BundledTextToSignService &&
+        !textToSignService.isAnimationPackAvailable;
+
+    if (clipPackUnavailable && _playbackTokens.every((t) => !t.isSupported)) {
+      _statusInfo = SignFeatureStateInfo.unavailable(
+        textToSignService.availabilityMessage ??
+            BundledTextToSignService.defaultUnavailableMessage,
+      );
+    } else if (fingerspelled.isNotEmpty) {
+      _statusInfo = SignFeatureStateInfo.success(
+        'Playing matched starter words with A–Z fingerspelling fallback for '
+        'unsupported word(s): ${sequence.unsupportedWords.join(', ')}. '
+        'Fingerspelling is letter spelling, not a grammatical ISL sentence.',
+      );
+    } else if (sequence.hasUnsupportedWords) {
+      _statusInfo = SignFeatureStateInfo.success(
+        isMockMode
+            ? 'Showing simulated starter ISL tokens (${sequence.unsupportedWords.length} word(s) shown with text fallback).'
+            : 'Playing matched starter ISL tokens (${sequence.unsupportedWords.length} word(s) shown with text fallback).',
+      );
+    } else {
+      _statusInfo = SignFeatureStateInfo.success(
+        isMockMode
+            ? 'Showing simulated starter ISL token sequence (not fluent sentence translation).'
+            : 'Playing matched starter ISL token sequence (independent ISL review pending).',
+      );
+    }
+  }
+
+  Future<void> _startAvatarPlayback() async {
+    try {
+      await _signAvatarService.playSequence(_playbackTokens);
+    } on SignCommunicationServiceException catch (e) {
+      _statusInfo = e.isUnavailable
+          ? SignFeatureStateInfo.unavailable(e.message)
+          : SignFeatureStateInfo.error(e.message);
+      _notifySafely();
+    } catch (e) {
+      _statusInfo = SignFeatureStateInfo.error('Avatar playback failed: $e');
+      _notifySafely();
+    }
   }
 
   void _onAvatarStateChanged() {
@@ -266,6 +334,7 @@ class TextToSignController extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    _recentSequences.clear();
     _signAvatarService.playbackState.removeListener(_onAvatarStateChanged);
     unawaited(_signAvatarService.stop());
     super.dispose();
