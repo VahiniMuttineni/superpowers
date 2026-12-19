@@ -5,9 +5,11 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../app/theme/accessibility_theme_extension.dart';
+import '../../../core/services/routing_service.dart';
 import '../../../shared/widgets/samanvaya_editorial.dart';
 import '../models/environmental_state.dart';
 import '../models/location_models.dart';
+import '../models/navigation_models.dart';
 
 /// Interactive OpenStreetMap foreground-GPS map widget (Phase B1).
 ///
@@ -26,6 +28,9 @@ class InteractiveLocationMap extends StatefulWidget {
     required this.state,
     this.onRefresh,
     this.tileProvider,
+    this.route,
+    this.source,
+    this.destination,
   });
 
   final EnvironmentalState state;
@@ -33,6 +38,15 @@ class InteractiveLocationMap extends StatefulWidget {
 
   /// Optional tile provider override (used for offline widget tests).
   final TileProvider? tileProvider;
+
+  /// Optional calculated route rendered as a polyline (never fabricated).
+  final ComputedRoute? route;
+
+  /// Optional selected origin marker.
+  final SelectedPlace? source;
+
+  /// Optional selected destination marker.
+  final SelectedPlace? destination;
 
   static const String osmTileUrlTemplate =
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -64,6 +78,26 @@ class _InteractiveLocationMapState extends State<InteractiveLocationMap> {
   @override
   void didUpdateWidget(covariant InteractiveLocationMap oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final nextRoute = widget.route;
+    if (nextRoute != null &&
+        nextRoute != oldWidget.route &&
+        nextRoute.geometry.length >= 2 &&
+        _mapReady) {
+      final points = nextRoute.geometry
+          .map((pt) => LatLng(pt.latitude, pt.longitude))
+          .toList(growable: false);
+      final bounds = LatLngBounds.fromPoints(points);
+      _followGps = false;
+      _mapController.fitCamera(
+        CameraFit.bounds(
+          bounds: bounds,
+          padding: const EdgeInsets.all(40),
+          maxZoom: InteractiveLocationMap.maxZoom,
+        ),
+      );
+      return;
+    }
+
     final oldLoc = oldWidget.state.location;
     final nextLoc = _validLocation;
     if (nextLoc == null) {
@@ -143,20 +177,40 @@ class _InteractiveLocationMapState extends State<InteractiveLocationMap> {
     final reduceMotion =
         a11y.reduceMotion || MediaQuery.disableAnimationsOf(context);
     final loc = _validLocation;
+    final route = widget.route;
+    final source = widget.source;
+    final destination = widget.destination;
+    final hasAnyAnchor =
+        loc != null ||
+        (route != null && route.geometry.isNotEmpty) ||
+        source != null ||
+        destination != null;
 
-    if (widget.state.permissionState != LocationPermissionState.granted) {
+    if (widget.state.permissionState != LocationPermissionState.granted &&
+        !hasAnyAnchor) {
       return _buildPermissionFallbackCard(a11y, colors, textTheme);
     }
 
-    if (loc == null) {
+    if (!hasAnyAnchor) {
       return _buildAwaitingFixCard(a11y, colors, textTheme, reduceMotion);
     }
+
+    final anchorCoord = loc != null
+        ? LatLng(loc.latitude, loc.longitude)
+        : (route != null && route.geometry.isNotEmpty)
+        ? LatLng(route.geometry.first.latitude, route.geometry.first.longitude)
+        : source != null
+        ? LatLng(source.coordinate.latitude, source.coordinate.longitude)
+        : LatLng(
+            destination!.coordinate.latitude,
+            destination.coordinate.longitude,
+          );
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final mapHeight = constraints.maxWidth >= 600 ? 380.0 : 300.0;
-        final center = LatLng(loc.latitude, loc.longitude);
-        final rawAccuracy = loc.accuracyMeters;
+        final center = anchorCoord;
+        final rawAccuracy = loc?.accuracyMeters;
         final accuracyMeters =
             (rawAccuracy != null && rawAccuracy.isFinite && rawAccuracy > 0)
             ? rawAccuracy.clamp(1.0, 5000.0)
@@ -164,6 +218,11 @@ class _InteractiveLocationMapState extends State<InteractiveLocationMap> {
         final borderColor = a11y.highContrast
             ? colors.onSurface
             : a11y.subtleBorder;
+        final routePoints = route != null && route.geometry.length >= 2
+            ? route.geometry
+                  .map((pt) => LatLng(pt.latitude, pt.longitude))
+                  .toList(growable: false)
+            : const <LatLng>[];
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -206,9 +265,10 @@ class _InteractiveLocationMapState extends State<InteractiveLocationMap> {
               container: true,
               label:
                   'Interactive OpenStreetMap centered on latitude '
-                  '${loc.latitude.toStringAsFixed(4)}, longitude '
-                  '${loc.longitude.toStringAsFixed(4)}'
+                  '${center.latitude.toStringAsFixed(4)}, longitude '
+                  '${center.longitude.toStringAsFixed(4)}'
                   '${accuracyMeters != null ? ', accuracy within ${accuracyMeters.toStringAsFixed(0)} meters' : ''}. '
+                  '${routePoints.isNotEmpty ? 'Route polyline displayed. ' : ''}'
                   'Zoom level ${_currentZoom.toStringAsFixed(0)}. '
                   '${_hasTileError ? 'Map tiles failed to load; GPS coordinates remain active.' : 'Use zoom and recenter buttons to adjust the map.'}',
               child: Container(
@@ -263,11 +323,24 @@ class _InteractiveLocationMapState extends State<InteractiveLocationMap> {
                                 EvictErrorTileStrategy.notVisibleRespectMargin,
                             errorTileCallback: _handleTileError,
                           ),
-                          if (accuracyMeters != null)
+                          if (routePoints.isNotEmpty)
+                            PolylineLayer(
+                              key: const Key('gps_map_route_polyline_layer'),
+                              polylines: <Polyline>[
+                                Polyline(
+                                  points: routePoints,
+                                  strokeWidth: a11y.highContrast ? 6.0 : 5.0,
+                                  color: a11y.highContrast
+                                      ? colors.primary
+                                      : colors.primary.withValues(alpha: 0.9),
+                                ),
+                              ],
+                            ),
+                          if (accuracyMeters != null && loc != null)
                             CircleLayer(
                               circles: <CircleMarker>[
                                 CircleMarker(
-                                  point: center,
+                                  point: LatLng(loc.latitude, loc.longitude),
                                   radius: accuracyMeters,
                                   useRadiusInMeter: true,
                                   color:
@@ -286,18 +359,61 @@ class _InteractiveLocationMapState extends State<InteractiveLocationMap> {
                             ),
                           MarkerLayer(
                             markers: <Marker>[
-                              Marker(
-                                point: center,
-                                width: 44,
-                                height: 44,
-                                child: Semantics(
-                                  label:
-                                      'Current location marker at '
-                                      '${loc.latitude.toStringAsFixed(4)}, '
-                                      '${loc.longitude.toStringAsFixed(4)}',
-                                  child: _CurrentLocationPin(a11y: a11y),
+                              if (source != null)
+                                Marker(
+                                  point: LatLng(
+                                    source.coordinate.latitude,
+                                    source.coordinate.longitude,
+                                  ),
+                                  width: 40,
+                                  height: 40,
+                                  child: Semantics(
+                                    key: const Key('gps_map_source_marker'),
+                                    label: 'Starting point: ${source.label}',
+                                    child: Icon(
+                                      Icons.trip_origin,
+                                      size: 28,
+                                      color: a11y.highContrast
+                                          ? colors.onSurface
+                                          : a11y.success,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                              if (destination != null)
+                                Marker(
+                                  point: LatLng(
+                                    destination.coordinate.latitude,
+                                    destination.coordinate.longitude,
+                                  ),
+                                  width: 40,
+                                  height: 40,
+                                  child: Semantics(
+                                    key: const Key(
+                                      'gps_map_destination_marker',
+                                    ),
+                                    label: 'Destination: ${destination.label}',
+                                    child: Icon(
+                                      Icons.location_on,
+                                      size: 32,
+                                      color: a11y.highContrast
+                                          ? colors.onSurface
+                                          : colors.error,
+                                    ),
+                                  ),
+                                ),
+                              if (loc != null)
+                                Marker(
+                                  point: LatLng(loc.latitude, loc.longitude),
+                                  width: 44,
+                                  height: 44,
+                                  child: Semantics(
+                                    label:
+                                        'Current location marker at '
+                                        '${loc.latitude.toStringAsFixed(4)}, '
+                                        '${loc.longitude.toStringAsFixed(4)}',
+                                    child: _CurrentLocationPin(a11y: a11y),
+                                  ),
+                                ),
                             ],
                           ),
                         ],
@@ -348,8 +464,8 @@ class _InteractiveLocationMapState extends State<InteractiveLocationMap> {
                         child: ExcludeSemantics(
                           child: SamanvayaStatusPill(
                             label:
-                                '${loc.latitude.toStringAsFixed(4)}, '
-                                '${loc.longitude.toStringAsFixed(4)}',
+                                '${center.latitude.toStringAsFixed(4)}, '
+                                '${center.longitude.toStringAsFixed(4)}',
                             icon: Icons.pin_drop_outlined,
                             backgroundColor: colors.surface.withValues(
                               alpha: a11y.highContrast ? 1.0 : 0.94,

@@ -8,7 +8,10 @@ import '../../../core/services/speech_coordinator.dart';
 import '../../../shared/widgets/samanvaya_editorial.dart';
 import '../models/environmental_state.dart';
 import '../models/location_models.dart';
+import '../providers/navigation_controller.dart';
 import 'interactive_location_map.dart';
+import 'navigation_search_panel.dart';
+import 'route_navigation_panel.dart';
 
 /// Accessible GPS readiness, voice readout, and honest map/routing status panel.
 ///
@@ -25,6 +28,8 @@ class GpsGuidancePanel extends StatelessWidget {
     this.onStopSpeech,
     this.onRefresh,
     this.mapTileProvider,
+    this.navigationController,
+    this.onUseCurrentLocation,
   });
 
   final EnvironmentalState state;
@@ -37,6 +42,13 @@ class GpsGuidancePanel extends StatelessWidget {
 
   /// Optional tile provider forwarded to [InteractiveLocationMap] (tests).
   final TileProvider? mapTileProvider;
+
+  /// Optional navigation controller enabling Phase B2–B4 search, routing, and
+  /// assistive turn-by-turn voice navigation.
+  final NavigationController? navigationController;
+
+  /// Optional callback when the user taps **Use current location**.
+  final Future<void> Function()? onUseCurrentLocation;
 
   /// Builds a concise, screen-reader- and TTS-friendly summary using only
   /// live/current state values.
@@ -149,12 +161,37 @@ class GpsGuidancePanel extends StatelessWidget {
             ),
             SizedBox(height: a11y.itemSpacing),
             _buildVoiceControls(a11y, colors, textTheme),
-            SizedBox(height: a11y.sectionSpacing),
-            InteractiveLocationMap(
-              state: state,
-              onRefresh: onRefresh,
-              tileProvider: mapTileProvider,
-            ),
+            if (navigationController != null) ...<Widget>[
+              SizedBox(height: a11y.sectionSpacing),
+              NavigationSearchPanel(
+                controller: navigationController!,
+                onUseCurrentLocation: onUseCurrentLocation,
+              ),
+              SizedBox(height: a11y.sectionSpacing),
+              ListenableBuilder(
+                listenable: navigationController!,
+                builder: (context, _) {
+                  final navState = navigationController!.state;
+                  return InteractiveLocationMap(
+                    state: state,
+                    onRefresh: onRefresh,
+                    tileProvider: mapTileProvider,
+                    route: navState.route,
+                    source: navState.source,
+                    destination: navState.destination,
+                  );
+                },
+              ),
+              SizedBox(height: a11y.itemSpacing),
+              RouteNavigationPanel(controller: navigationController!),
+            ] else ...<Widget>[
+              SizedBox(height: a11y.sectionSpacing),
+              InteractiveLocationMap(
+                state: state,
+                onRefresh: onRefresh,
+                tileProvider: mapTileProvider,
+              ),
+            ],
             if (!a11y.simplifiedLayout) ...<Widget>[
               SizedBox(height: a11y.itemSpacing),
               _buildReadinessChecklist(a11y, colors, textTheme),
@@ -272,7 +309,11 @@ class GpsGuidancePanel extends StatelessWidget {
       ('Live weather & deterministic advisories', state.weather != null),
       ('Explicit spoken status readout', hasSpeechCoordinator),
       ('Interactive GPS map (Phase B1)', true),
-      ('Destination search & routing (Phase B2)', false),
+      (
+        'Route search & planning (Phases B2–B3)',
+        navigationController != null,
+      ),
+      ('Geometry-indexed maneuver triggers', false),
     ];
 
     return Column(
