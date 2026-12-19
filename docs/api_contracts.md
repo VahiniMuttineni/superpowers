@@ -1,8 +1,8 @@
 # API & Service Contracts — Samanvaya
 
-> **Status:** Stage 5.4 Backend Endpoints Implemented & Tested (branch: `integration`).
+> **Status:** Stage 5.5 Real Serverpod-backed Flutter Service Adapters Complete (branch: `integration`).
 >
-> Member 1's shared Flutter interfaces/mocks, Serverpod database models/migrations (`20261219100158768-preferences-and-quick-phrases`), and authenticated Serverpod RPC endpoints (`UserPreferencesEndpoint`, `QuickPhraseEndpoint`) are implemented and verified with PostgreSQL-backed integration tests. Real Flutter Serverpod-backed service adapters are **not** wired yet (`AppConfig(useMockServices: false)` still throws `UnimplementedError`).
+> Member 1's shared Flutter interfaces/mocks, Serverpod database models/migrations (`20261219100158768-preferences-and-quick-phrases`), authenticated Serverpod RPC endpoints (`UserPreferencesEndpoint`, `QuickPhraseEndpoint`), and real Serverpod-backed Flutter service adapters (`ServerpodPreferencesService`, `ServerpodQuickPhraseService`, `ServerpodAccessibilityProfileService` backed by `LocalKeyValueStore` / `SharedPreferencesAsync`) are implemented. `AppConfig(useMockServices: false)` (or `--dart-define=USE_MOCK_SERVICES=false`) wires the real adapters without silently falling back to mocks. `main.dart` wiring to Member 4's `SamanvayaHomeShell` remains pending.
 
 ## 1. Contract Classification Legend
 
@@ -35,6 +35,7 @@ Existing DTO: `Greeting` (`samanvaya_server/lib/src/greetings/greeting.spy.yaml`
 - **Validation / errors:** Handled by `serverpod_auth_core`; returns auth error when unauthenticated.
 - **Offline behavior:** Display cached profile name/email (or "Guest") when offline.
 - **Mock:** `MockAccessibilityProfileService` returns a guest or sample local profile.
+- **Serverpod-backed adapter (Stage 5.5):** `ServerpodAccessibilityProfileService` (`samanvaya_flutter/lib/core/services/serverpod_accessibility_profile_service.dart`) returns `UserDisplayProfile.guest` when signed out, fetches `client.modules.serverpod_auth_core.userProfileInfo.get()` when signed in, caches only non-sensitive display metadata per `authUserId`, keeps `canEditProfile() == false`, and rethrows on fetch error if no cache exists for that user (never silently substitutes mock or guest data).
 
 ### 3.2 `UserPreferencesEndpoint` (Serverpod RPC — **Implemented**)
 - **Status:** Implemented & verified with DB-backed integration tests (Stage 5.4)
@@ -61,7 +62,8 @@ Existing DTO: `Greeting` (`samanvaya_server/lib/src/greetings/greeting.spy.yaml`
 - **Concurrency:** `getMyPreferences` uses atomic `INSERT ... ON CONFLICT ("authUserId") DO NOTHING` inside a transaction to initialize defaults at `version = 1`. `saveMyPreferences` uses `LockMode.forUpdate`; matching `expectedVersion` increments `version + 1`, while stale/null versions against an existing row (or concurrent first-time insert race) return `conflict: true` with the latest server row without overwriting.
 - **Validation:** BCP-47 tags (max 16 chars; blank `voiceLocale` normalized to `null`), `textScale` finite in `[0.8, 2.0]` (non-finite doubles also rejected by JSON serialization).
 - **Permissions / offline:** No device permissions. Offline calls continue using `PreferencesService` local state.
-- **Mock:** In-memory `MockPreferencesService` (real Flutter adapter pending).
+- **Mock:** In-memory `MockPreferencesService`.
+- **Serverpod-backed adapter (Stage 5.5):** `ServerpodPreferencesService` (`samanvaya_flutter/lib/core/services/serverpod_preferences_service.dart`) connects to `getMyPreferences`, `saveMyPreferences`, and `resetMyPreferences` via `UserPreferencesGateway`, caches per user (`samanvaya.prefs.user.<authUserId>.v1`) vs guest (`samanvaya.prefs.guest.v1`) via `LocalKeyValueStore` (`SharedPreferencesAsync`), keeps guest preferences **strictly separate** from authenticated accounts (never auto-transfers guest edits on sign-in), preserves `isDirty` across network errors, conflicts, and newer local edits made while a sync/reset request is in flight (`_editRevision`), discards stale async responses after auth switches (`_sessionEpoch`), supports `resolveConflict(keepLocal: ...)`, and maps `UserPreferencesValidationException` to `PreferencesValidationException`.
 
 ### 3.3 `QuickPhraseEndpoint` (Serverpod RPC — **Implemented**)
 - **Status:** Implemented & verified with DB-backed integration tests (Stage 5.4)
@@ -81,7 +83,8 @@ Existing DTO: `Greeting` (`samanvaya_server/lib/src/greetings/greeting.spy.yaml`
   - Exceptions: `QuickPhraseApiValidationException(field, message)`, `QuickPhraseApiNotFoundException(id)`, `QuickPhraseApiLimitException(maxCount)` (distinct names to avoid colliding with Flutter's `QuickPhrase*Exception`).
 - **Ordering:** `isFavorite DESC`, `sortOrder ASC`, `id ASC`.
 - **Validation / concurrency:** Enforces lengths, category slug, BCP-47 locale, `sortOrder >= 0`, ownership on update/delete (throws `QuickPhraseApiNotFoundException` without revealing cross-user existence), and a **concurrency-safe 100-phrase cap** serialized per user via `pg_advisory_xact_lock(hashtextextended(@lockKey, 0))`.
-- **Permissions / offline:** No device permissions. Offline/guest reads default starter phrases via `MockQuickPhraseService` (real Flutter adapter pending).
+- **Mock:** In-memory `MockQuickPhraseService`.
+- **Serverpod-backed adapter (Stage 5.5):** `ServerpodQuickPhraseService` (`samanvaya_flutter/lib/core/services/serverpod_quick_phrase_service.dart`) connects to `listMyPhrases`, `createPhrase`, `updatePhrase`, and `deletePhrase` via `QuickPhraseGateway`, enforces canonical ordering and category merging, caches per user (`samanvaya.quick_phrases.user.<authUserId>.v1`) vs guest (`samanvaya.quick_phrases.guest.v1`), maps `QuickPhraseApi*Exception` to `QuickPhrase*Exception`, marks `isSynced: true` only after server confirmation, discards stale async responses across auth switches (`_sessionEpoch`), and rethrows network errors without falsely reporting sync success or queuing offline mutations.
 
 ### 3.4 Shared `PreferencesService` & DI Contract (Implemented — Local Dart Interface)
 - **Kind:** Local Dart interface (`samanvaya_flutter/lib/core/services/preferences_service.dart`)
@@ -106,7 +109,8 @@ Existing DTO: `Greeting` (`samanvaya_server/lib/src/greetings/greeting.spy.yaml`
 - **Mock (implemented):** `MockPreferencesService` is **in-memory only** (does not persist across restarts) and exposes `simulateOffline` and `simulateRemoteServerUpdate(...)` for tests.
 - **DI & shell contract (implemented):**
   - `AppConfig` (`lib/core/config/app_config.dart`) — defaults `useMockServices: true`, `defaultLocale: 'en'`.
-  - `AppDependencies` (`lib/core/config/app_dependencies.dart`) — holds `preferencesService`, `quickPhraseService`, `accessibilityProfileService`, `isMockMode`, `AppDependencies.mock(...)`, `initializeForBootstrap(...)`, and `dispose()`. **Real backend mode is not implemented yet;** `useMockServices: false` throws `UnimplementedError`.
+  - `AppDependencies` (`lib/core/config/app_dependencies.dart`) — holds `preferencesService`, `quickPhraseService`, `accessibilityProfileService`, `isMockMode`, `AppDependencies.mock(...)`, `AppDependencies.serverpod(...)`, `initializeForBootstrap({config, serverpodClient, keyValueStore})`, and `dispose()`. When `useMockServices: false`, requires an initialized Serverpod `Client` (passed in or initialized via `initializeClient()` in `lib/client.dart`) and wires real Serverpod-backed adapters without silently falling back to mocks.
+  - `LocalKeyValueStore` (`lib/core/services/local_key_value_store.dart`) — `SharedPreferencesKeyValueStore` (`SharedPreferencesAsync`) and `InMemoryKeyValueStore` for deterministic tests. Never stores passwords, auth tokens, or precise location history.
   - `AppShellBuilder` & `AppDependenciesScope` (`lib/core/services/app_shell_contract.dart`) — bootstrap integration contract for Member 4's application shell.
 
 > Note: `QuickPhraseService` (`lib/core/services/quick_phrase_service.dart`, with `dispose()`) and `AccessibilityProfileService` (`lib/core/services/accessibility_profile_service.dart`) are also implemented with in-memory mocks (`MockQuickPhraseService`, `MockAccessibilityProfileService`).

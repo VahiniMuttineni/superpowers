@@ -31,11 +31,21 @@ Rules:
 
 ## 3. Developing Independently with Mocks (No DB or Cloud Required)
 
-Member 1's shared mock services are **implemented and in-memory** (data resets on app restart). Serverpod RPC endpoints (`client.userPreferences`, `client.quickPhrase`) are **implemented and tested on the server** (Stage 5.4), while real Serverpod-backed Flutter adapters are **not** wired yet — passing `AppConfig(useMockServices: false)` (or `--dart-define=USE_MOCK_SERVICES=false`) still throws `UnimplementedError` instead of silently falling back to mocks.
+Member 1's shared mock services are **implemented and in-memory** (data resets on app restart). Serverpod RPC endpoints (`client.userPreferences`, `client.quickPhrase`) and real Serverpod-backed Flutter adapters (`ServerpodPreferencesService`, `ServerpodQuickPhraseService`, `ServerpodAccessibilityProfileService`) are **implemented** (Stages 5.4 & 5.5).
+
+- **Default (mock mode):** `USE_MOCK_SERVICES=true` (or `AppConfig()` default) wires in-memory mocks so teammates can develop without a running server or PostgreSQL.
+- **Real backend mode:** `--dart-define=USE_MOCK_SERVICES=false` (or `AppConfig(useMockServices: false)`) wires the real Serverpod-backed adapters reusing `client` from `lib/client.dart` (requires `initializeClient()` first, or passing `serverpodClient:` explicitly) and per-user isolated `SharedPreferencesAsync` caching via `LocalKeyValueStore`. Missing client throws `StateError`, and network/server errors never silently fall back to mocks.
+- **Auth & cache isolation:** Listeners on `client.auth.authInfoListenable` clear previous in-memory state immediately on logout or user switch, discard stale in-flight async responses via a monotonic `_sessionEpoch` across all three adapters (including `A -> B -> A` switches), and namespace cache keys per `authUserId` (`samanvaya.prefs.user.<uuid>.v1`, `samanvaya.quick_phrases.user.<uuid>.v1`, `samanvaya.profile.user.<uuid>.v1`) vs guest keys. Guest preferences stay strictly separate from authenticated accounts and are **never** automatically transferred on sign-in. In-flight preference fetches/saves/resets use `_editRevision` so newer local edits are never overwritten. Authenticated quick-phrase mutations fail honestly when offline (no offline mutation queue yet). Only non-sensitive accessibility data is cached — never passwords, tokens, or precise location history.
 
 ```dart
-final deps = await AppDependencies.initializeForBootstrap(); // default mock mode
-addTearDown(deps.dispose); // releases ValueNotifiers in tests
+// Mock mode (default during parallel development):
+final deps = await AppDependencies.initializeForBootstrap();
+addTearDown(deps.dispose); // releases ValueNotifiers & auth listeners
+
+// Real backend mode (after initializeClient() in main.dart):
+final realDeps = await AppDependencies.initializeForBootstrap(
+  config: const AppConfig(useMockServices: false),
+);
 
 AppDependenciesScope(
   dependencies: deps,

@@ -2,7 +2,7 @@
 
 > **Connect Every Sense, Empower Every Ability.**
 >
-> **Status:** Stage 5.3 Database Models & Migration Complete (branch: `integration`). Member 1's shared interfaces, in-memory mocks, DI container, `AppDependenciesScope` shell contract, and `UserPreferences`/`QuickPhrase` Serverpod models + migration (`20261219100158768-preferences-and-quick-phrases`) are implemented and verified locally. RPC endpoints, real backend adapters, navigation, theme, and feature screens are **not** implemented yet.
+> **Status:** Stage 5.5 Real Serverpod-backed Flutter Service Adapters Complete (branch: `integration`). Member 1's shared interfaces, in-memory mocks, DI container, `AppDependenciesScope` shell contract, `UserPreferences`/`QuickPhrase` Serverpod models + migration (`20261219100158768-preferences-and-quick-phrases`), authenticated RPC endpoints, and real Serverpod-backed Flutter adapters with per-user `shared_preferences` caching are implemented and validated. `main.dart` wiring to Member 4's `SamanvayaHomeShell`, navigation, theme, and feature screen integration remain pending.
 
 ## 1. Required Tool Versions
 
@@ -52,7 +52,7 @@ Check out **only** your assigned branch:
 **Goal:** Every member works independently using mocks — **no database migration or Serverpod Cloud deployment required before parallel development starts.**
 
 ### Member 1 Deliverables (`integration`)
-1. [x] `lib/core/config/app_config.dart` & `lib/core/config/app_dependencies.dart` — DI container (`initializeForBootstrap` defaults to mock mode and throws `UnimplementedError` when `useMockServices: false` until real backend adapters exist; includes `dispose()`).
+1. [x] `lib/core/config/app_config.dart` & `lib/core/config/app_dependencies.dart` — DI container (`initializeForBootstrap` defaults to mock mode; `useMockServices: false` wires real Serverpod-backed adapters using `client` from `lib/client.dart` or an injected `serverpodClient` without silently falling back to mocks; includes `dispose()`).
 2. [x] `lib/core/services/preferences_service.dart` & `mock_preferences_service.dart` — offline-first interface & **in-memory** mock (includes `sensoryFriendlyMode`, `simplifiedLayout`, `version`, `simulateRemoteServerUpdate(...)`, conflict-preserving `resolveConflict`, `wouldDisableAllAlerts`, and `dispose()`).
 3. [x] `lib/core/services/quick_phrase_service.dart` & `mock_quick_phrase_service.dart` — abstract interface & **in-memory** mock seeded with 6 English starter AAC phrases (includes validation, ordering, `100`-phrase cap, and `dispose()`).
 4. [x] `lib/core/services/accessibility_profile_service.dart` & `mock_accessibility_profile_service.dart` — guest/profile facade & **in-memory** mock.
@@ -60,7 +60,7 @@ Check out **only** your assigned branch:
 6. [ ] `lib/main.dart` wiring *(once Member 4 delivers `SamanvayaHomeShell`)*.
 7. [x] Stage 5.3 database models & migration: `user_preferences.spy.yaml`, `quick_phrase.spy.yaml`, and migration `20261219100158768-preferences-and-quick-phrases` (applied to local dev DB; `bigint`/`bigserial` columns verified).
 8. [x] Stage 5.4 backend RPC endpoints: `UserPreferencesEndpoint` (`client.userPreferences`) and `QuickPhraseEndpoint` (`client.quickPhrase`) implemented, generated, and verified with PostgreSQL-backed integration tests.
-9. [ ] *(Next stage, non-blocking for mock mode)*: Real Serverpod-backed Flutter adapters + `shared_preferences` local caching wired into `AppDependencies`.
+9. [x] Stage 5.5 real Serverpod-backed Flutter adapters: `LocalKeyValueStore`, `ServerpodPreferencesService`, `ServerpodQuickPhraseService`, and `ServerpodAccessibilityProfileService` wired into `AppDependencies` for `USE_MOCK_SERVICES=false` with strict guest/user separation, `_sessionEpoch` stale-async guards, `_editRevision` in-flight edit protection, honest offline quick-phrase mutation failures (no mutation queue), and no silent mock fallback.
 
 ### Member 2 Deliverables (`feature/member-2`)
 1. `BlindAssistanceScreen` placeholder entry screen (renders accessible layout with `loading`/`success`/`error`/`unavailable` preview states).
