@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:samanvaya/features/sign_communication/sign_communication.dart';
+import 'package:samanvaya/features/sign_communication/widgets/text_to_sign_panel.dart';
 
 void main() {
   group('SignCommunicationScreen', () {
@@ -29,35 +30,27 @@ void main() {
         ),
       );
 
-      // Mode 1: Live Captions
+      // Both active modules render without Sign-to-Speech or redundant tabs.
       expect(find.text('Deaf & Sign Communication'), findsOneWidget);
+      expect(find.text('Sign-to-Speech'), findsNothing);
       expect(find.text('Start Listening'), findsOneWidget);
       await tester.tap(find.text('Start Listening'));
       await tester.pumpAndSettle();
       expect(find.text('Namaste, how are you?'), findsOneWidget);
 
-      // Mode 2: Text-to-Sign
-      await tester.tap(find.text('Text-to-Sign'));
-      await tester.pumpAndSettle();
-      expect(find.text('Text-to-ISL Sign Demo'), findsOneWidget);
-      await tester.ensureVisible(find.text('Hello appointment'));
-      await tester.tap(find.text('Hello appointment'));
+      // Text-to-Sign module is directly available without switching tabs.
+      expect(find.text('Text to Sign'), findsOneWidget);
+      final signInput = find.descendant(
+        of: find.byType(TextToSignPanel),
+        matching: find.byType(TextField),
+      );
+      await tester.ensureVisible(signInput);
+      await tester.enterText(signInput, 'Hello appointment');
+      await tester.ensureVisible(find.text('Translate to Sign'));
+      await tester.tap(find.text('Translate to Sign'));
       await tester.pumpAndSettle();
       expect(find.text('NAMASTE'), findsOneWidget);
       expect(find.text('APPOINTMENT (Fallback)'), findsOneWidget);
-
-      // Mode 3: Sign-to-Speech
-      await tester.tap(find.text('Sign-to-Speech'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Limited ISL Gesture Recognition (Mock Camera)'),
-        findsOneWidget,
-      );
-      await tester.ensureVisible(find.text('Start Recognition'));
-      await tester.tap(find.text('Start Recognition'));
-      await tester.pumpAndSettle();
-      expect(find.text('Recognized ISL Sign: THANK_YOU'), findsOneWidget);
-      expect(tts.spokenUtterances, isNotEmpty);
 
       await tester.pumpWidget(const SizedBox.shrink());
       stt.dispose();
@@ -99,7 +92,7 @@ void main() {
       // Wide web preview viewport
       tester.view.physicalSize = const Size(1200, 800);
       await tester.pumpAndSettle();
-      expect(find.text('Text-to-ISL Sign Demo'), findsOneWidget);
+      expect(find.text('Text to Sign'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       configNotifier.dispose();

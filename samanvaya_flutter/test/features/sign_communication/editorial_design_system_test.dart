@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:samanvaya/features/sign_communication/sign_communication.dart';
+import 'package:samanvaya/features/sign_communication/widgets/text_to_sign_panel.dart';
 
 void main() {
   group('SignEditorialPalette & SignEditorialTheme', () {
@@ -86,10 +87,14 @@ void main() {
 
         final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
         expect(scaffold.backgroundColor, const Color(0xFFF7F4EA));
-        expect(find.text('SESSION BRIEF'), findsOneWidget);
+        expect(find.text('SESSION BRIEF'), findsNothing);
         expect(find.text('Ephemeral · Not Saved'), findsOneWidget);
+        expect(
+          find.text('Your captions will appear here when you start listening.'),
+          findsOneWidget,
+        );
 
-        // Switching to simplifiedLayout hides non-essential metadata banners & brief cards.
+        // Switching to simplifiedLayout hides non-essential metadata badges.
         config.value = const SignCommunicationConfig(simplifiedLayout: true);
         await tester.pumpAndSettle();
 
@@ -138,24 +143,21 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
+          expect(find.text('Sign-to-Speech'), findsNothing);
           await tester.tap(find.text('Start Listening'));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
 
-          await tester.tap(find.text('Text-to-Sign'));
+          final signInput = find.descendant(
+            of: find.byType(TextToSignPanel),
+            matching: find.byType(TextField),
+          );
+          await tester.ensureVisible(signInput);
+          await tester.enterText(signInput, 'Hello appointment');
+          await tester.ensureVisible(find.text('Translate to Sign'));
+          await tester.tap(find.text('Translate to Sign'));
           await tester.pumpAndSettle();
-          await tester.ensureVisible(find.text('Hello appointment'));
-          await tester.tap(find.text('Hello appointment'));
-          await tester.pumpAndSettle();
-          expect(find.text('SIGN SEQUENCE BRIEF'), findsOneWidget);
-          expect(tester.takeException(), isNull);
-
-          await tester.tap(find.text('Sign-to-Speech'));
-          await tester.pumpAndSettle();
-          await tester.ensureVisible(find.text('Start Recognition'));
-          await tester.tap(find.text('Start Recognition'));
-          await tester.pumpAndSettle();
-          expect(find.text('Supported Starter ISL Gestures'), findsOneWidget);
+          expect(find.text('GESTURE LIBRARY'), findsOneWidget);
           expect(tester.takeException(), isNull);
 
           await tester.pumpWidget(const SizedBox.shrink());

@@ -12,6 +12,7 @@ import 'isl_animation_loader.dart';
 import 'sign_avatar_renderer_adapter.dart';
 import 'sign_avatar_service.dart';
 import 'sign_communication_exceptions.dart';
+import 'webview_avatar_renderer_adapter.dart';
 
 /// Phase 2B / Stage B [SignAvatarService] driving sequential keyframed
 /// playback through a [SignAvatarRendererAdapter] while explicitly handling
@@ -29,7 +30,7 @@ class KeyframedSignAvatarService implements SignAvatarService {
     this.reduceMotion = false,
     IslAnimationClip? preloadedDefaultPose,
   }) : _supportedVocabulary = List.unmodifiable(
-         supportedVocabulary ?? const ['HOME', 'PERSON', 'TIME', 'YOU'],
+         supportedVocabulary ?? const <String>[],
        ),
        _defaultPose = preloadedDefaultPose;
 
@@ -39,7 +40,7 @@ class KeyframedSignAvatarService implements SignAvatarService {
   final String defaultPoseAssetPath;
   final List<String> _supportedVocabulary;
   final Duration unsupportedHoldDuration;
-  final Duration interSignPause;
+  Duration interSignPause;
   bool reduceMotion;
 
   final ValueNotifier<SignAvatarPlaybackState> _playbackState =
@@ -53,7 +54,9 @@ class KeyframedSignAvatarService implements SignAvatarService {
   bool _isPaused = false;
   bool _isDemoPoseActive = false;
   bool _disposed = false;
+  double _playbackSpeed = 1.0;
   int _runId = 0;
+  Set<String> _activePendingDraftGlosses = const {};
   Completer<void>? _pauseCompleter;
 
   @override
@@ -63,6 +66,8 @@ class KeyframedSignAvatarService implements SignAvatarService {
   ValueListenable<SignAvatarPlaybackState> get playbackState => _playbackState;
 
   bool get isRendererReady => _rendererAdapter.isReady;
+  double get playbackSpeed => _playbackSpeed;
+  int get interSignPauseMs => interSignPause.inMilliseconds;
 
   /// Notifies host widgets when the renderer registers its platform view.
   ValueListenable<int> get rendererViewRevision =>
@@ -133,7 +138,10 @@ class KeyframedSignAvatarService implements SignAvatarService {
   }
 
   @override
-  Future<void> playSequence(List<SignToken> tokens) async {
+  Future<void> playSequence(
+    List<SignToken> tokens, {
+    Map<String, IslAnimationClip> pendingReviewClips = const {},
+  }) async {
     if (_disposed) {
       return;
     }
@@ -141,6 +149,9 @@ class KeyframedSignAvatarService implements SignAvatarService {
     // Cancel any active sequence so multiple calls never overlap animations.
     final activeRun = ++_runId;
     _isDemoPoseActive = false;
+    _activePendingDraftGlosses = pendingReviewClips.keys
+        .map((k) => k.trim().toUpperCase())
+        .toSet();
     _releasePauseGate();
     await _rendererAdapter.stop();
 
@@ -175,6 +186,10 @@ class KeyframedSignAvatarService implements SignAvatarService {
       await _rendererAdapter.resetToNeutral(defaultPose);
     }
 
+    var playedClipCount = 0;
+    var playedDraftCount = 0;
+    var unsupportedCount = 0;
+
     for (var i = 0; i < tokens.length; i++) {
       await _waitIfPaused(activeRun);
       if (_disposed || activeRun != _runId) {
@@ -184,20 +199,34 @@ class KeyframedSignAvatarService implements SignAvatarService {
       final token = tokens[i];
       final progress = (i + 1) / tokens.length;
 
-      // Never silently skip unsupported words; surface explicit fallback.
+      // Never silently skip unsupported words; allow explicit opt-in preview
+      // clips strictly flagged as Pending Review drafts (never marked supported).
+      final pendingDraftClip =
+          pendingReviewClips[token.gloss.trim().toUpperCase()] ??
+          pendingReviewClips[token.gloss];
       final assetPath = token.assetPath?.trim() ?? '';
-      if (!token.isSupported || assetPath.isEmpty) {
+      if ((!token.isSupported || assetPath.isEmpty) &&
+          pendingDraftClip == null) {
+        unsupportedCount++;
         _emit(
           SignAvatarPlaybackState(
             status: SignAvatarPlaybackStatus.unsupportedFallback,
             activeToken: token,
-            progress: progress,
+            progress: playedClipCount == 0
+                ? 0.0
+                : playedClipCount / tokens.length,
             activeIndex: i,
             totalTokens: tokens.length,
+            errorMessage:
+                'No licensed, validated ISL animation is available for "${token.gloss}". No gesture was performed on the avatar.',
           ),
         );
         if (unsupportedHoldDuration > Duration.zero) {
-          await Future<void>.delayed(unsupportedHoldDuration);
+          final scaledMs =
+              (unsupportedHoldDuration.inMilliseconds / _playbackSpeed)
+                  .round()
+                  .clamp(120, 4000);
+          await Future<void>.delayed(Duration(milliseconds: scaledMs));
         }
         await _waitIfPaused(activeRun);
         if (_disposed || activeRun != _runId) {
@@ -207,8 +236,28 @@ class KeyframedSignAvatarService implements SignAvatarService {
       }
 
       try {
-        final clip = await _loadOrGetClip(assetPath);
+        final clip = pendingDraftClip ?? await _loadOrGetClip(assetPath);
+        if (pendingDraftClip != null) {
+          playedDraftCount++;
+        }
         if (_disposed || activeRun != _runId) {
+          return;
+        }
+        if (clip.stages.isEmpty || clip.stages.every((s) => s.isEmpty)) {
+          _emit(
+            SignAvatarPlaybackState(
+              status: SignAvatarPlaybackStatus.error,
+              activeToken: token,
+              progress: playedClipCount == 0
+                  ? 0.0
+                  : playedClipCount / tokens.length,
+              activeIndex: i,
+              totalTokens: tokens.length,
+              errorMessage:
+                  'Animation clip "${clip.id}" contains no keyframes and cannot move the avatar.',
+              isUnavailable: true,
+            ),
+          );
           return;
         }
 
@@ -223,6 +272,7 @@ class KeyframedSignAvatarService implements SignAvatarService {
         );
 
         await _rendererAdapter.playClip(clip, reduceMotion: reduceMotion);
+        playedClipCount++;
         await _waitIfPaused(activeRun);
         if (_disposed || activeRun != _runId) {
           return;
@@ -232,7 +282,10 @@ class KeyframedSignAvatarService implements SignAvatarService {
           await _rendererAdapter.resetToNeutral(defaultPose);
         }
         if (i + 1 < tokens.length && interSignPause > Duration.zero) {
-          await Future<void>.delayed(interSignPause);
+          final scaledMs = (interSignPause.inMilliseconds / _playbackSpeed)
+              .round()
+              .clamp(40, 2000);
+          await Future<void>.delayed(Duration(milliseconds: scaledMs));
         }
       } on SignCommunicationServiceException catch (e) {
         if (_disposed || activeRun != _runId) {
@@ -269,15 +322,39 @@ class KeyframedSignAvatarService implements SignAvatarService {
     }
 
     if (!_disposed && activeRun == _runId) {
-      _emit(
-        SignAvatarPlaybackState(
-          status: SignAvatarPlaybackStatus.completed,
-          activeToken: tokens.last,
-          progress: 1.0,
-          activeIndex: tokens.length - 1,
-          totalTokens: tokens.length,
-        ),
-      );
+      if (playedClipCount == 0 && unsupportedCount > 0) {
+        _emit(
+          SignAvatarPlaybackState(
+            status: SignAvatarPlaybackStatus.unsupportedFallback,
+            activeToken: tokens.last,
+            progress: 0.0,
+            activeIndex: tokens.length - 1,
+            totalTokens: tokens.length,
+            errorMessage:
+                'No licensed, validated ISL animation was played for '
+                '${tokens.map((t) => '"${t.gloss}"').join(', ')}. '
+                'Showing text fallback only.',
+            isUnavailable: true,
+          ),
+        );
+      } else {
+        _emit(
+          SignAvatarPlaybackState(
+            status: SignAvatarPlaybackStatus.completed,
+            activeToken: tokens.last,
+            progress: 1.0,
+            activeIndex: tokens.length - 1,
+            totalTokens: tokens.length,
+            errorMessage: playedDraftCount > 0
+                ? 'Previewed $playedDraftCount pending-review draft clip(s) '
+                      '(Pending ISL Review – Not Validated)'
+                      '${unsupportedCount > 0 ? '; $unsupportedCount word(s) had no clip and used text fallback.' : '.'}'
+                : unsupportedCount > 0
+                ? 'Played $playedClipCount animation clip(s); $unsupportedCount word(s) had no animation clip and used text fallback.'
+                : null,
+          ),
+        );
+      }
     }
   }
 
@@ -311,7 +388,7 @@ class KeyframedSignAvatarService implements SignAvatarService {
     const demoToken = SignToken(
       gloss: 'TECHNICAL_TEST_POSE (Not ISL)',
       assetPath: null,
-      durationMs: 1400,
+      durationMs: 3600,
       isSupported: true,
     );
     final defaultPose = _defaultPose;
@@ -420,8 +497,11 @@ class KeyframedSignAvatarService implements SignAvatarService {
     final hasClip =
         _isDemoPoseActive ||
         (token != null &&
-            token.isSupported &&
-            (token.assetPath?.trim().isNotEmpty ?? false));
+            ((token.isSupported &&
+                    (token.assetPath?.trim().isNotEmpty ?? false)) ||
+                _activePendingDraftGlosses.contains(
+                  token.gloss.trim().toUpperCase(),
+                )));
     await _rendererAdapter.resume();
     _releasePauseGate();
     _emit(
@@ -437,6 +517,7 @@ class KeyframedSignAvatarService implements SignAvatarService {
   Future<void> stop() async {
     _runId++;
     _isDemoPoseActive = false;
+    _activePendingDraftGlosses = const {};
     _releasePauseGate();
     await _rendererAdapter.stop();
     final defaultPose = _defaultPose;
@@ -453,6 +534,34 @@ class KeyframedSignAvatarService implements SignAvatarService {
     this.reduceMotion = reduceMotion;
     await _rendererAdapter.setHighContrast(highContrast);
     await _rendererAdapter.setReduceMotion(reduceMotion);
+  }
+
+  /// Adjusts animation playback speed (`0.25x` to `2.0x`) across both the
+  /// Three.js renderer interpolator and inter-sign timing.
+  Future<void> setPlaybackSpeed(double speed) async {
+    final clamped = speed.clamp(0.25, 2.0).toDouble();
+    _playbackSpeed = clamped;
+    if (!_disposed) {
+      await _rendererAdapter.setPlaybackSpeed(clamped);
+    }
+  }
+
+  /// Sets the pause duration between consecutive sign clips (`0` to `1500 ms`).
+  void setInterSignPauseMs(int pauseMs) {
+    final clamped = pauseMs.clamp(0, 1500);
+    interSignPause = Duration(milliseconds: clamped);
+  }
+
+  /// Switches the Three.js camera framing (`fullBody`, `upperBody`,
+  /// `handsCloseup`) when supported by the active renderer adapter.
+  Future<void> setCameraView(String mode) async {
+    if (_disposed) {
+      return;
+    }
+    final adapter = _rendererAdapter;
+    if (adapter is WebViewAvatarRendererAdapter) {
+      await adapter.setCameraView(mode);
+    }
   }
 
   Future<void> _waitIfPaused(int activeRun) async {

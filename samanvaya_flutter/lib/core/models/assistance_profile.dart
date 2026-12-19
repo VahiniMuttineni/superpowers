@@ -61,7 +61,7 @@ enum AssistanceProfile {
       'Quick phrases',
       'Text-to-speech playback',
       'Custom saved phrases',
-      'Sign-to-speech workspace (preview)',
+      'Live captions & text-to-sign workspace',
     ],
   };
 

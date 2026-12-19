@@ -54,9 +54,12 @@ void main() {
 
         await tester.pump(const Duration(milliseconds: 70));
         expect(find.text('Text Fallback'), findsOneWidget);
-        expect(find.text('Active Gloss: SCHEDULE'), findsOneWidget);
+        expect(find.text('Unsupported ISL gesture: SCHEDULE'), findsOneWidget);
+        expect(find.text('Active Gloss: SCHEDULE'), findsNothing);
         expect(
-          find.textContaining('Unsupported ISL sign "SCHEDULE"'),
+          find.textContaining(
+            'No licensed, validated ISL animation is available for "SCHEDULE"',
+          ),
           findsOneWidget,
         );
         expect(unsupportedCallbacks.map((t) => t.gloss), ['SCHEDULE']);

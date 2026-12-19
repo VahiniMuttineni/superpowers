@@ -422,12 +422,15 @@ void main() {
       (tester) async {
         await tester.pumpWidget(
           const MaterialApp(
-            home: SignCommunicationScreen(),
+            home: SignCommunicationScreen(
+              speechToTextService: null,
+            ),
           ),
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Simulated Captions (Demo)'), findsOneWidget);
+        expect(find.text('Real-Time Captions'), findsOneWidget);
+        expect(find.text('SIMULATED SPEECH-TO-TEXT (DEMO)'), findsOneWidget);
         expect(find.text('Simulated · No Mic'), findsOneWidget);
         expect(
           find.textContaining(
@@ -439,7 +442,7 @@ void main() {
     );
 
     testWidgets(
-      'Text-to-Sign panel auto-initializes an unready KeyframedSignAvatarService on mount',
+      'Externally injected KeyframedSignAvatarService initializes cleanly without post-frame race',
       (tester) async {
         final transport = MockAvatarStageTransport(provideFakeWidget: true);
         final adapter = WebViewAvatarRendererAdapter(
@@ -464,9 +467,12 @@ void main() {
             ),
           ),
         );
-        // Pump past the post-frame callback so preloadAssets() runs cleanly.
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
+        // Caller-owned avatar is not double-initialized by a competing post-frame callback.
+        expect(avatarService.isRendererReady, isFalse);
+
+        await tester.runAsync(() => avatarService.preloadAssets());
+        await tester.pumpAndSettle();
 
         expect(transport.mounted, isTrue);
         expect(avatarService.isRendererReady, isTrue);

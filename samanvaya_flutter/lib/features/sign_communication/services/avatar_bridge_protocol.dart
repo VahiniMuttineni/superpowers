@@ -14,6 +14,7 @@ enum AvatarStageCommandType {
   stop,
   setHighContrast,
   setReduceMotion,
+  setPlaybackSpeed,
   setCameraView,
   dispose,
 }

@@ -1,0 +1,54 @@
+{
+  "gestureId": "fixture.pipeline_smoke_test",
+  "gloss": "PIPELINE_SMOKE_FIXTURE (Not ISL)",
+  "category": "common_phrases",
+  "triggers": [],
+  "isWordTranslation": false,
+  "inputMode": "mixamo_euler",
+  "transitionInMs": 180,
+  "transitionOutMs": 180,
+  "provenance": {
+    "sourceType": "pipeline_test_fixture",
+    "license": "Internal Test Fixture (CC0 compatible, NOT an ISL sign)",
+    "creator": "SAMANVAYA Member 3",
+    "attribution": "Original synthetic pipeline verification fixture — not ISL vocabulary",
+    "consentConfirmed": false,
+    "referenceAssetSha256": null
+  },
+  "nonManualMarkers": [],
+  "keyframes": [
+    {
+      "timeMs": 650,
+      "label": "lift_both_arms_forward_test",
+      "easing": "smoothstep",
+      "bones": {
+        "mixamorigLeftArm": { "rotationEulerXyz": [0.0, -0.45, -0.55] },
+        "mixamorigRightArm": { "rotationEulerXyz": [0.0, 0.45, 0.55] },
+        "mixamorigLeftForeArm": { "rotationEulerXyz": [0.0, -0.45, 0.95] },
+        "mixamorigRightForeArm": { "rotationEulerXyz": [0.0, 0.45, -0.95] }
+      }
+    },
+    {
+      "timeMs": 1400,
+      "label": "wrist_basis_retarget_test",
+      "easing": "smoothstep",
+      "bones": {
+        "mixamorigLeftHand": { "rotationEulerXyz": [0.25, 0.25, 0.20] },
+        "mixamorigRightHand": { "rotationEulerXyz": [0.25, -0.25, -0.20] }
+      }
+    },
+    {
+      "timeMs": 2100,
+      "label": "return_neutral_test",
+      "easing": "smoothstep",
+      "bones": {
+        "mixamorigLeftArm": { "rotationEulerXyz": [0.0, 0.0, -1.25] },
+        "mixamorigRightArm": { "rotationEulerXyz": [0.0, 0.0, 1.25] },
+        "mixamorigLeftForeArm": { "rotationEulerXyz": [0.0, 0.0, 0.08] },
+        "mixamorigRightForeArm": { "rotationEulerXyz": [0.0, 0.0, -0.08] },
+        "mixamorigLeftHand": { "rotationEulerXyz": [0.0, 0.0, 0.0] },
+        "mixamorigRightHand": { "rotationEulerXyz": [0.0, 0.0, 0.0] }
+      }
+    }
+  ]
+}

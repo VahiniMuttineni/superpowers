@@ -58,6 +58,7 @@ class MockAvatarRendererAdapter implements SignAvatarRendererAdapter {
   bool _isDisposed = false;
   bool _highContrast = false;
   bool _reduceMotion = false;
+  double _playbackSpeed = 1.0;
   int _activeRunId = 0;
   Completer<void>? _pauseCompleter;
 
@@ -75,6 +76,7 @@ class MockAvatarRendererAdapter implements SignAvatarRendererAdapter {
   bool get isPaused => _isPaused;
   bool get highContrast => _highContrast;
   bool get reduceMotion => _reduceMotion;
+  double get playbackSpeed => _playbackSpeed;
 
   @override
   Future<void> initialize({
@@ -156,9 +158,10 @@ class MockAvatarRendererAdapter implements SignAvatarRendererAdapter {
         return;
       }
       if (stepDelay > Duration.zero) {
-        final effectiveDelay = reduceMotion
-            ? Duration(milliseconds: (stepDelay.inMilliseconds * 1.25).round())
-            : stepDelay;
+        final scaledMs = (stepDelay.inMilliseconds / _playbackSpeed).round();
+        final effectiveDelay = Duration(
+          milliseconds: reduceMotion ? (scaledMs * 1.25).round() : scaledMs,
+        );
         await Future<void>.delayed(effectiveDelay);
       }
       await _waitIfPaused(runId);
@@ -214,6 +217,13 @@ class MockAvatarRendererAdapter implements SignAvatarRendererAdapter {
   Future<void> setReduceMotion(bool enabled) async {
     _reduceMotion = enabled;
     callLog.add('setReduceMotion:$enabled');
+  }
+
+  @override
+  Future<void> setPlaybackSpeed(double speed) async {
+    final clamped = speed.clamp(0.25, 2.0).toDouble();
+    _playbackSpeed = clamped;
+    callLog.add('setPlaybackSpeed:$clamped');
   }
 
   Future<void> _waitIfPaused(int runId) async {

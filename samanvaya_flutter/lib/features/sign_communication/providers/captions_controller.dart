@@ -7,6 +7,7 @@ import '../models/feature_view_status.dart';
 import '../models/sign_communication_config.dart';
 import '../services/communication_tts_service.dart';
 import '../services/coordinated_communication_tts_service.dart';
+import '../services/mock_communication_tts_service.dart';
 import '../services/mock_speech_to_text_service.dart';
 import '../services/sign_communication_exceptions.dart';
 import '../services/speech_to_text_service.dart';
@@ -23,6 +24,7 @@ class CaptionsController extends ChangeNotifier {
     this.maxRetainedSegments = 25,
   }) {
     _speechToTextService.isListening.addListener(_onServiceListeningChanged);
+    _attachTtsListener();
   }
 
   final SpeechToTextService _speechToTextService;
@@ -34,14 +36,30 @@ class CaptionsController extends ChangeNotifier {
   final List<CaptionSegment> _finalSegments = [];
   CaptionSegment? _activeInterimSegment;
   StreamSubscription<CaptionSegment>? _subscription;
+  VoidCallback? _detachTtsListener;
   bool _isInitialized = false;
+  bool _isPreparingSpeech = false;
   bool _isDisposed = false;
   String _typedMessage = '';
 
   SignCommunicationConfig get config => _config;
   SignFeatureStateInfo get statusInfo => _statusInfo;
   bool get isListening => _speechToTextService.isListening.value;
-  bool get isSimulated => _speechToTextService is MockSpeechToTextService;
+  bool get isMockSpeechService =>
+      _speechToTextService is MockSpeechToTextService;
+  bool get isSimulated => isMockSpeechService;
+  bool get isPreparingSpeech => _isPreparingSpeech;
+  bool get isSpeaking {
+    final tts = _ttsService;
+    if (tts is CoordinatedCommunicationTtsService) {
+      return tts.isSpeakingOwned;
+    }
+    if (tts is MockCommunicationTtsService) {
+      return tts.isSpeaking.value;
+    }
+    return false;
+  }
+
   List<CaptionSegment> get finalSegments => List.unmodifiable(_finalSegments);
   CaptionSegment? get activeInterimSegment => _activeInterimSegment;
   String get typedMessage => _typedMessage;
@@ -120,8 +138,12 @@ class CaptionsController extends ChangeNotifier {
     await _subscription?.cancel();
     _subscription = null;
 
-    _statusInfo = const SignFeatureStateInfo.success('Listening for speech...');
-    _notifySafely();
+    if (!isMockSpeechService) {
+      _statusInfo = const SignFeatureStateInfo.success(
+        'Listening for speech...',
+      );
+      _notifySafely();
+    }
 
     try {
       final stream = _speechToTextService.startListening(
@@ -149,15 +171,18 @@ class CaptionsController extends ChangeNotifier {
     if (_isDisposed) {
       return;
     }
-    await _subscription?.cancel();
+    final sub = _subscription;
     _subscription = null;
+    if (sub != null) {
+      unawaited(sub.cancel());
+    }
     await _speechToTextService.stopListening();
     if (_activeInterimSegment != null) {
       _appendFinalSegment(_activeInterimSegment!.copyWith(isFinal: true));
       _activeInterimSegment = null;
     }
     if (_statusInfo.status == SignFeatureStatus.success) {
-      _statusInfo = const SignFeatureStateInfo.success('Captions paused.');
+      _statusInfo = const SignFeatureStateInfo.success('Listening stopped.');
     }
     _notifySafely();
   }
@@ -177,6 +202,10 @@ class CaptionsController extends ChangeNotifier {
     }
     _finalSegments.clear();
     _activeInterimSegment = null;
+    if (_statusInfo.status == SignFeatureStatus.success &&
+        _statusInfo.message == 'Receiving live captions.') {
+      _statusInfo = const SignFeatureStateInfo.success();
+    }
     _notifySafely();
   }
 
@@ -188,6 +217,8 @@ class CaptionsController extends ChangeNotifier {
     if (text.isEmpty) {
       return;
     }
+    _isPreparingSpeech = true;
+    _notifySafely();
     try {
       await _ttsService.speak(text, locale: _config.effectiveLocale);
       final outcomeStatus = coordinatedSpeechStatusInfo(_ttsService);
@@ -205,6 +236,9 @@ class CaptionsController extends ChangeNotifier {
         'Unable to speak typed message: $e',
       );
       _notifySafely();
+    } finally {
+      _isPreparingSpeech = false;
+      _notifySafely();
     }
   }
 
@@ -216,7 +250,7 @@ class CaptionsController extends ChangeNotifier {
   }
 
   void _handleCaptionSegment(CaptionSegment segment) {
-    if (_isDisposed) {
+    if (_isDisposed || _subscription == null) {
       return;
     }
     _statusInfo = const SignFeatureStateInfo.success(
@@ -267,6 +301,27 @@ class CaptionsController extends ChangeNotifier {
       _appendFinalSegment(_activeInterimSegment!.copyWith(isFinal: true));
       _activeInterimSegment = null;
     }
+    if (_statusInfo.status == SignFeatureStatus.success &&
+        _statusInfo.message == 'Listening for speech...') {
+      _statusInfo = const SignFeatureStateInfo.success('Listening stopped.');
+    }
+    _notifySafely();
+  }
+
+  void _attachTtsListener() {
+    final tts = _ttsService;
+    if (tts is CoordinatedCommunicationTtsService) {
+      final listenable = tts.coordinatorState;
+      listenable.addListener(_onTtsStateChanged);
+      _detachTtsListener = () => listenable.removeListener(_onTtsStateChanged);
+    } else if (tts is MockCommunicationTtsService) {
+      final listenable = tts.isSpeaking;
+      listenable.addListener(_onTtsStateChanged);
+      _detachTtsListener = () => listenable.removeListener(_onTtsStateChanged);
+    }
+  }
+
+  void _onTtsStateChanged() {
     _notifySafely();
   }
 
@@ -283,6 +338,8 @@ class CaptionsController extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    _detachTtsListener?.call();
+    _detachTtsListener = null;
     _speechToTextService.isListening.removeListener(_onServiceListeningChanged);
     unawaited(_subscription?.cancel() ?? Future<void>.value());
     _subscription = null;

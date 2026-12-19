@@ -10,6 +10,7 @@ import 'package:samanvaya/core/services/local_key_value_store.dart';
 import 'package:samanvaya/core/services/mock_speech_coordinator.dart';
 import 'package:samanvaya/core/services/quick_phrase_service.dart';
 import 'package:samanvaya/core/services/speech_coordinator.dart';
+import 'package:samanvaya/features/sign_communication/services/mock_sign_avatar_service.dart';
 import 'package:samanvaya/main.dart';
 import 'package:samanvaya/screens/landing_screen.dart';
 import 'package:samanvaya/screens/profile_selection_screen.dart';
@@ -206,6 +207,9 @@ void main() {
           SamanvayaApp(
             dependencies: deps,
             profileController: profileController,
+            signAvatarServiceFactory: (_) => MockSignAvatarService(
+              stepDurationOverride: Duration.zero,
+            ),
           ),
         );
         await tester.pumpAndSettle();

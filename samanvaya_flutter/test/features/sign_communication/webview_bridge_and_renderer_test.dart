@@ -197,12 +197,14 @@ void main() {
               assetPath: 'assets/sign_animations/words/HOME.json',
               durationMs: 1600,
               triggers: ['home'],
+              isSignerValidated: true,
             ),
             BundledIslWordEntry(
               gloss: 'YOU',
               assetPath: 'assets/sign_animations/words/YOU.json',
               durationMs: 1200,
               triggers: ['you'],
+              isSignerValidated: true,
             ),
           ],
         ).convert('Home doctor you');
