@@ -293,7 +293,8 @@ All local feature controllers expose four explicit states:
 - **Widget contract (`SignAvatarViewContract`):** Embeddable widget accepting `SignAvatarService`, `reduceMotion`, `highContrast`, and optional `onUnsupportedToken` callback; renders 3D avatar playback from `assets/avatar/` & `assets/sign_animations/` OR an accessible text/gloss fallback card when a token is unsupported or WebGL/3D is unavailable.
 - **Models:** `SignAvatarPlaybackState` (`status`: `idle`, `loading`, `playing`, `paused`, `completed`, `unsupportedFallback`, `error`; `activeToken: SignToken?`; `progress: double`).
 - **Validation / errors:** Gracefully skips/falls back on missing animation files; respects `reduceMotion` and `sensoryFriendlyMode`.
-- **Permissions / offline:** None. 100% offline with bundled assets. **Mock:** `MockSignAvatarService` simulating playback timeline and unsupported-sign fallback.
+- **Permissions / offline:** None. 100% offline with bundled assets (`assets/avatar/` and `assets/sign_animations/` pending real licensed files; not declared in `pubspec.yaml` yet). **Mock:** `MockSignAvatarService` simulating playback timeline and unsupported-sign fallback.
+- **Installed packages (Stage 5.3.2):** `web: 1.1.1` (direct `>=1.1.0 <1.1.2`, Web `HtmlElementView`/JS bridge) and `webview_flutter: 4.13.1` (direct `>=4.10.0 <4.14.0`, Android/iOS/macOS WebView bridge). Note: `pubspec.lock` currently resolves transitive `webview_flutter_wkwebview: 3.27.2` (`sdk: ^3.13.0`, `flutter: >=3.47.0`) on local Flutter `3.50.3`. See [docs/integration_guide.md](./integration_guide.md) for security, offline bundling, fallback, and separate licensing rules (Three.js MIT; avatar models & ISL animations pending verification).
 
 ### 6.6 Pending Scope Confirmation: Environmental Sound Recognition
 - **Status:** **PENDING SCOPE CONFIRMATION** (removed from active Member 3 commitments).
@@ -323,7 +324,7 @@ All local feature controllers expose four explicit states:
   ```
 - **Models:** `LocationSnapshot` (`latitude: double`, `longitude: double`, `accuracyMeters: double?`, `capturedAt: DateTime`), `LocationPermissionState` (`granted`, `denied`, `deniedForever`, `serviceDisabled`, `unavailable`).
 - **Validation / errors:** Handles disabled GPS, timeout, and denied permission without blocking other tabs.
-- **Permissions:** Foreground location only (Member 1 manages). **Offline:** Returns last ephemeral in-memory reading or `null` — **do not persist precise location history by default.**
+- **Permissions:** Foreground location only (`ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, `NSLocationWhenInUseUsageDescription`; managed by Member 1; **no background tracking**). **Plugin:** `geolocator: 14.2.0` (MIT). **Offline:** Returns last ephemeral in-memory reading or `null` — **do not persist precise location history by default.**
 - **Mock:** `MockLocationService` returning configurable sample coordinates.
 
 ### 7.2 `WeatherService`
@@ -336,7 +337,8 @@ All local feature controllers expose four explicit states:
   ```
 - **Models:** `WeatherReport` (`temperatureC: double`, `conditionCode: String`, `summary: String`, `humidityPercent: int?`, `windSpeedKph: double?`, `observedAt: DateTime`, `isStale: bool`).
 - **Validation / errors:** Enforces request timeout (e.g., 8s), validates numeric ranges, falls back to last short-lived in-memory report marked `isStale: true`, or returns `error`/`unavailable`.
-- **Secrets rule:** Never commit API keys to Git; use an unauthenticated public endpoint for MVP (e.g., evaluated by Member 1) or runtime `--dart-define`.
+- **Plugin & provider (Stage 5.3.3):** `http: 1.7.0` (direct `^1.6.0`, BSD-3-Clause). Recommended free non-commercial provider: **Open-Meteo** (no API key, CC BY 4.0 attribution required in UI, 600/min · 5,000/hr · 10,000/day free limits).
+- **Secrets rule:** Never commit API keys to Git; use an unauthenticated public endpoint for MVP (Open-Meteo free tier) or runtime `--dart-define`.
 - **Permissions / offline:** Uses `LocationSnapshot`; shows clear offline fallback. **Mock:** `MockWeatherService` returning sample conditions & extreme-weather test states.
 
 ### 7.3 `EnvironmentalAlertService`
@@ -361,6 +363,7 @@ All local feature controllers expose four explicit states:
   }
   ```
 - **Models:** `MotionSnapshot` (`accelMagnitude: double`, `isMoving: bool`, `timestamp: DateTime`).
+- **Plugin (optional):** `sensors_plus: 7.1.1` (BSD-3-Clause).
 - **Permissions / offline:** Platform motion sensor check; gracefully returns `unavailable` on web/emulators without sensors. **Mock:** `MockMotionSensorService`.
 
 ### 7.5 `AccessibilityProfileService`
@@ -412,6 +415,7 @@ All local feature controllers expose four explicit states:
   ```
 - **Models:** `ScheduleEntry` (`id: String`, `title: String`, `timeLabel: String`, `iconKey: String`, `notes: String?`, `isCompleted: bool`, `sortOrder: int`).
 - **Validation / errors:** Non-empty title (max 80 chars); handles corrupt local cache by resetting safely to empty/starter sample.
+- **Plugin (Stage 5.3.3):** `shared_preferences: 2.5.6` (BSD-3-Clause; prefer `SharedPreferencesAsync` or `SharedPreferencesWithCache` for new persistence adapters).
 - **Permissions / offline:** 100% local-first offline. **Mock:** `MockVisualScheduleService` with starter daily routine items.
 
 ### 7.9 `SensoryModeService`

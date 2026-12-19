@@ -32,13 +32,21 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_tts: ^4.2.5
+  # Environmental & local persistence plugins (Member 4 & shared offline cache; Member 1 managed)
+  geolocator: ^14.2.0
   google_fonts: ^8.1.0
   google_mlkit_text_recognition: ^1.0.3
+  http: ^1.6.0
   samanvaya_client:
     path: ../samanvaya_client
+  sensors_plus: ^7.1.0
   serverpod_auth_idp_flutter: 4.2.0
   serverpod_flutter: 4.2.0
+  shared_preferences: ^2.5.0
   tflite_flutter: ^0.12.1
+  # Shared web & avatar rendering deps (Member 3 sign-language avatar; pinned for Flutter 3.44.4 / Dart 3.12.2 CI compatibility)
+  web: '>=1.1.0 <1.1.2'
+  webview_flutter: '>=4.10.0 <4.14.0'
 
 dev_dependencies:
   # Used for agents to drive the app through the Dart MCP
