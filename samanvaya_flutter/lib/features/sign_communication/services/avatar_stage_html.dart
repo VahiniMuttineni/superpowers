@@ -15,6 +15,7 @@ abstract final class AvatarStageHtmlFallback {
       width: 100%;
       height: 100%;
       overflow: hidden;
+      pointer-events: none;
       background: #F7F4EA;
       font-family: system-ui, -apple-system, sans-serif;
     }
@@ -80,18 +81,26 @@ abstract final class AvatarStageHtmlFallback {
         hemiLight: null,
         keyLight: null,
         rimLight: null,
+        floorShadow: null,
         avatar: null,
+        avatarBounds: null,
         boneCache: new Map(),
         nodeLookup: null,
         mutatedBones: new Set(),
         defaultPose: null,
         activeClipId: null,
         activeStages: [],
+        activeStageDurationsMs: [],
+        activeStageState: null,
+        stageDurationSec: 0.72,
+        clipDiagnostics: null,
         uploadChunks: [],
         uploadTotalBytes: 0,
         paused: false,
         reduceMotion: false,
         highContrast: false,
+        cameraMode: 'upperBody',
+        playbackSpeed: 1.0,
         speed: 6.0,
         lastFrameTs: null,
         rafId: null,
@@ -196,8 +205,105 @@ abstract final class AvatarStageHtmlFallback {
           state.rafId = null;
         }
         state.activeStages = [];
+        state.activeStageDurationsMs = [];
+        state.activeStageState = null;
         state.activeClipId = null;
         state.lastFrameTs = null;
+      }
+
+      function snapshotBoneTransform(bone) {
+        if (!bone || !bone.rotation) return null;
+        return {
+          x: Number(bone.rotation.x.toFixed(4)),
+          y: Number(bone.rotation.y.toFixed(4)),
+          z: Number(bone.rotation.z.toFixed(4)),
+        };
+      }
+
+      function prepareStageTransition(ops, customDurationMs) {
+        const grouped = new Map();
+        for (let i = 0; i < ops.length; i++) {
+          const op = ops[i];
+          if (!op || !op.bone) continue;
+          const hasQuat = Array.isArray(op.targetQuat) && op.targetQuat.length === 4;
+          if (!hasQuat && !op.axis) continue;
+          const prop = op.property || 'rotation';
+          const bone = findBone(op.bone);
+          if (!bone || !bone[prop]) continue;
+          if (!grouped.has(op.bone)) {
+            grouped.set(op.bone, {
+              boneName: op.bone,
+              bone,
+              property: prop,
+              targets: {},
+              targetQuat: null,
+            });
+          }
+          if (hasQuat) {
+            grouped.get(op.bone).targetQuat = op.targetQuat;
+          } else {
+            grouped.get(op.bone).targets[op.axis] = Number(op.targetRadians);
+          }
+        }
+
+        const tracks = [];
+        for (const entry of grouped.values()) {
+          const startQuat = entry.bone.quaternion.clone();
+          let endQuat;
+          if (entry.targetQuat) {
+            endQuat = new window.THREE.Quaternion(
+              Number(entry.targetQuat[0]),
+              Number(entry.targetQuat[1]),
+              Number(entry.targetQuat[2]),
+              Number(entry.targetQuat[3])
+            ).normalize();
+          } else {
+            const startEuler = new window.THREE.Euler().setFromQuaternion(startQuat, 'XYZ');
+            const endEuler = new window.THREE.Euler(
+              entry.targets.x !== undefined ? entry.targets.x : startEuler.x,
+              entry.targets.y !== undefined ? entry.targets.y : startEuler.y,
+              entry.targets.z !== undefined ? entry.targets.z : startEuler.z,
+              'XYZ'
+            );
+            endQuat = new window.THREE.Quaternion().setFromEuler(endEuler);
+          }
+          const angleDelta = startQuat.angleTo(endQuat);
+          tracks.push({
+            boneName: entry.boneName,
+            bone: entry.bone,
+            startQuat,
+            endQuat,
+            angleDelta,
+          });
+        }
+        const durationSec = (typeof customDurationMs === 'number' && customDurationMs > 0)
+          ? Math.max(0.12, Math.min(4.0, customDurationMs / 1000))
+          : state.stageDurationSec;
+        return { tracks, elapsedSec: 0, durationSec };
+      }
+
+      function finalizeDiagnostics(diag) {
+        if (!diag) return null;
+        const finalTransforms = {};
+        const animatedBoneNames = Object.keys(diag.animatedSet);
+        for (const name of Object.keys(diag.initialTransforms)) {
+          finalTransforms[name] = snapshotBoneTransform(findBone(name));
+        }
+        const summary = {
+          clipId: diag.clipId,
+          keyframeCount: diag.keyframeCount,
+          mappedBones: diag.mappedBones,
+          animatedBones: animatedBoneNames.length,
+          animatedBoneNames,
+          maxAngleDeltaRad: Number(diag.maxAngleDeltaRad.toFixed(4)),
+          moved: animatedBoneNames.length > 0 && diag.maxAngleDeltaRad > 1e-4,
+          initialTransforms: diag.initialTransforms,
+          finalTransforms,
+          stageIndex: diag.stageIndex,
+          totalStages: diag.totalStages,
+        };
+        window.__samanvayaClipDiagnostics = summary;
+        return summary;
       }
 
       function stepFrame(clipId, nowTs) {
@@ -206,50 +312,86 @@ abstract final class AvatarStageHtmlFallback {
           state.lastFrameTs = null;
           return;
         }
-        if (state.activeStages.length === 0) {
+        if (!state.activeStageState && state.activeStages.length === 0) {
           state.rafId = null;
           state.activeClipId = null;
           state.lastFrameTs = null;
-          postEvent('clipCompleted', { clipId });
+          const summary = finalizeDiagnostics(state.clipDiagnostics);
+          state.clipDiagnostics = null;
+          if (!summary || summary.keyframeCount === 0 || summary.mappedBones === 0 || !summary.moved) {
+            postEvent('error', {
+              code: 'clip_no_motion',
+              message:
+                'Animation clip "' + clipId + '" produced zero bone movement ' +
+                '(keyframes=' + (summary ? summary.keyframeCount : 0) +
+                ', mapped=' + (summary ? summary.mappedBones : 0) +
+                ', animated=' + (summary ? summary.animatedBones : 0) + ').',
+            });
+          } else {
+            postEvent('clipCompleted', summary);
+          }
           return;
+        }
+
+        if (!state.activeStageState) {
+          const nextStage = state.activeStages.shift();
+          const nextDurMs = state.activeStageDurationsMs.length
+            ? state.activeStageDurationsMs.shift()
+            : null;
+          state.activeStageState = prepareStageTransition(nextStage, nextDurMs);
         }
 
         const ts = typeof nowTs === 'number' ? nowTs : performance.now();
         const rawDt = state.lastFrameTs === null ? (1 / 60) : (ts - state.lastFrameTs) / 1000;
         state.lastFrameTs = ts;
         const dtSec = Math.min(Math.max(rawDt, 1 / 120), 0.1);
-        const currentStage = state.activeStages[0];
-        const stepSpeed = (state.reduceMotion ? state.speed * 0.6 : state.speed) * dtSec;
-        let remaining = 0;
+        const speedMultiplier = Math.min(Math.max(Number(state.playbackSpeed) || 1.0, 0.25), 2.0);
+        const baseStageSec = (state.activeStageState && state.activeStageState.durationSec)
+          ? state.activeStageState.durationSec
+          : state.stageDurationSec;
+        const effectiveDuration = Math.max(
+          0.12,
+          (baseStageSec / speedMultiplier) * (state.reduceMotion ? 1.35 : 1.0)
+        );
+        const stageState = state.activeStageState;
+        stageState.elapsedSec += dtSec;
+        const linearT = Math.min(1.0, stageState.elapsedSec / effectiveDuration);
+        // Smoothstep easing prevents abrupt acceleration/deceleration between stages.
+        const easedT = linearT * linearT * (3.0 - 2.0 * linearT);
 
-        for (let i = 0; i < currentStage.length; i++) {
-          const op = currentStage[i];
-          if (op.done) continue;
-          const bone = findBone(op.bone);
-          if (!bone || !bone[op.property]) {
-            op.done = true;
-            continue;
-          }
-          state.mutatedBones.add(bone);
-          const currentVal = bone[op.property][op.axis];
-          if (op.direction === '+' && currentVal < op.targetRadians) {
-            bone[op.property][op.axis] = Math.min(currentVal + stepSpeed, op.targetRadians);
-            remaining++;
-          } else if (op.direction === '-' && currentVal > op.targetRadians) {
-            bone[op.property][op.axis] = Math.max(currentVal - stepSpeed, op.targetRadians);
-            remaining++;
-          } else {
-            op.done = true;
+        for (let i = 0; i < stageState.tracks.length; i++) {
+          const track = stageState.tracks[i];
+          state.mutatedBones.add(track.bone);
+          track.bone.quaternion.slerpQuaternions(track.startQuat, track.endQuat, easedT);
+          if (state.clipDiagnostics && track.angleDelta > 1e-4) {
+            state.clipDiagnostics.animatedSet[track.boneName] = true;
+            if (track.angleDelta > state.clipDiagnostics.maxAngleDeltaRad) {
+              state.clipDiagnostics.maxAngleDeltaRad = track.angleDelta;
+            }
           }
         }
 
-        if (remaining === 0) {
-          state.activeStages.shift();
-        }
         if (state.avatar) {
           state.avatar.updateMatrixWorld(true);
         }
         renderOnce();
+
+        if (linearT >= 1.0) {
+          state.activeStageState = null;
+          if (state.clipDiagnostics) {
+            state.clipDiagnostics.stageIndex++;
+            window.__samanvayaClipDiagnostics = {
+              clipId: state.clipDiagnostics.clipId,
+              keyframeCount: state.clipDiagnostics.keyframeCount,
+              mappedBones: state.clipDiagnostics.mappedBones,
+              animatedBones: Object.keys(state.clipDiagnostics.animatedSet).length,
+              maxAngleDeltaRad: Number(state.clipDiagnostics.maxAngleDeltaRad.toFixed(4)),
+              moved: state.clipDiagnostics.maxAngleDeltaRad > 1e-4,
+              stageIndex: state.clipDiagnostics.stageIndex,
+              totalStages: state.clipDiagnostics.totalStages,
+            };
+          }
+        }
         state.rafId = requestAnimationFrame((nextTs) => stepFrame(clipId, nextTs));
       }
 
@@ -324,16 +466,115 @@ abstract final class AvatarStageHtmlFallback {
         if (state.rimLight) {
           state.rimLight.intensity = state.highContrast ? 0.75 : 0.42;
         }
+        if (state.floorShadow) {
+          state.floorShadow.visible = !state.highContrast;
+        }
+      }
+
+      function computeAvatarBounds() {
+        if (!state.avatar || !window.THREE || !window.THREE.Box3) {
+          state.avatarBounds = null;
+          return;
+        }
+        state.avatar.updateMatrixWorld(true);
+        const box = new window.THREE.Box3().setFromObject(state.avatar);
+        if (box.isEmpty()) {
+          state.avatarBounds = null;
+          return;
+        }
+        const size = new window.THREE.Vector3();
+        const center = new window.THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+        state.avatarBounds = { size, center, minY: box.min.y };
+      }
+
+      function ensureFloorShadow() {
+        if (!state.scene || !state.avatarBounds || !window.THREE) return;
+        if (state.floorShadow) {
+          state.scene.remove(state.floorShadow);
+          if (state.floorShadow.geometry) state.floorShadow.geometry.dispose();
+          if (state.floorShadow.material) state.floorShadow.material.dispose();
+          state.floorShadow = null;
+        }
+        const discGeo = new window.THREE.CircleGeometry(0.48, 48);
+        const discMat = new window.THREE.MeshBasicMaterial({
+          color: 0xC7BCA8,
+          transparent: true,
+          opacity: 0.30,
+          depthWrite: false,
+        });
+        const disc = new window.THREE.Mesh(discGeo, discMat);
+        disc.rotation.x = -Math.PI / 2;
+        disc.position.set(
+          state.avatarBounds.center.x,
+          state.avatarBounds.minY + 0.005,
+          state.avatarBounds.center.z
+        );
+        disc.visible = !state.highContrast;
+        state.floorShadow = disc;
+        state.scene.add(disc);
       }
 
       function frameCameraForViewport(w, h) {
         const aspect = w / Math.max(h, 1);
-        const z = aspect < 0.7 ? 2.85 : (aspect < 1.0 ? 2.55 : 2.30);
-        const fov = aspect < 0.7 ? 40 : 38;
+        if (state.cameraMode === 'handsCloseup' && findBone('mixamorigRightHand')) {
+          const keys = [
+            'mixamorigRightHand',
+            'mixamorigRightHandIndex2',
+            'mixamorigRightHandMiddle2',
+            'mixamorigRightHandPinky2',
+            'mixamorigRightHandThumb2',
+          ];
+          const center = new window.THREE.Vector3();
+          let count = 0;
+          for (let i = 0; i < keys.length; i++) {
+            const bone = findBone(keys[i]);
+            if (bone) {
+              const p = new window.THREE.Vector3();
+              bone.getWorldPosition(p);
+              center.add(p);
+              count++;
+            }
+          }
+          if (count > 0) {
+            center.divideScalar(count);
+            state.camera.fov = 32;
+            state.camera.aspect = aspect;
+            state.camera.position.set(center.x - 0.12, center.y + 0.08, center.z + 0.56);
+            state.camera.lookAt(center.x, center.y, center.z);
+            state.camera.updateProjectionMatrix();
+            return;
+          }
+        }
+        if (state.cameraMode === 'upperBody') {
+          const z = aspect < 0.7 ? 2.55 : (aspect < 1.0 ? 2.15 : 1.78);
+          state.camera.fov = aspect < 0.7 ? 38 : 34;
+          state.camera.aspect = aspect;
+          state.camera.position.set(0, 1.32, z);
+          state.camera.lookAt(0, 1.24, 0);
+          state.camera.updateProjectionMatrix();
+          return;
+        }
+        // Default: full-body framing showing head, torso, arms, hands, and legs.
+        const fov = aspect < 0.65 ? 42 : 36;
         state.camera.fov = fov;
         state.camera.aspect = aspect;
-        state.camera.position.set(0, 1.38, z);
-        state.camera.lookAt(0, 1.28, 0);
+        if (state.avatarBounds) {
+          const size = state.avatarBounds.size;
+          const center = state.avatarBounds.center;
+          const tanHalf = Math.tan((fov * Math.PI / 180) / 2);
+          const signingWidth = Math.max(size.x * 1.22, 1.25);
+          const fitHeightDist = (size.y * 0.58) / tanHalf;
+          const fitWidthDist = (signingWidth * 0.56) / (tanHalf * Math.max(aspect, 0.42));
+          const dist = Math.max(fitHeightDist, fitWidthDist, 2.55);
+          state.camera.position.set(center.x, center.y + size.y * 0.02, center.z + dist);
+          state.camera.lookAt(center.x, center.y + size.y * 0.01, center.z);
+        } else {
+          const z = aspect < 0.65 ? 4.35 : (aspect < 1.0 ? 3.8 : 3.35);
+          state.camera.position.set(0, 1.02, z);
+          state.camera.lookAt(0, 0.94, 0);
+        }
         state.camera.updateProjectionMatrix();
       }
 
@@ -375,9 +616,11 @@ abstract final class AvatarStageHtmlFallback {
         buildNodeLookup();
         if (state.defaultPose) {
           applyPoseImmediate(state.defaultPose);
-        } else {
-          renderOnce();
         }
+        computeAvatarBounds();
+        ensureFloorShadow();
+        applyThemeColors();
+        updateViewportSize();
         const stats = countMappedSigningBones();
         postEvent('initialized', stats);
       }
@@ -480,6 +723,9 @@ abstract final class AvatarStageHtmlFallback {
               state.scene = new window.THREE.Scene();
               state.highContrast = Boolean(payload.highContrast);
               state.reduceMotion = Boolean(payload.reduceMotion);
+              if (payload.playbackSpeed !== undefined) {
+                state.playbackSpeed = Math.min(Math.max(Number(payload.playbackSpeed) || 1.0, 0.25), 2.0);
+              }
               state.defaultPose = payload.defaultPose || null;
 
               const w = Math.max(container.clientWidth, 1);
@@ -543,17 +789,85 @@ abstract final class AvatarStageHtmlFallback {
             }
             break;
           }
-          case 'playClip':
+          case 'playClip': {
             stopLoop();
             state.paused = false;
             state.lastFrameTs = null;
             state.reduceMotion = Boolean(payload.reduceMotion);
             state.activeClipId = (payload.clip && (payload.clip.id || payload.clip.gloss)) || '';
-            state.activeStages = ((payload.clip && payload.clip.stages) || []).map((stage) =>
-              stage.map((op) => ({ ...op, done: false }))
-            );
+            const rawStages = (payload.clip && payload.clip.stages) || [];
+            const clipDurationMs = Number(payload.clip && payload.clip.durationMs) || 1400;
+            const stageCount = Math.max(rawStages.length, 1);
+            state.stageDurationSec = Math.max(0.32, Math.min(1.1, (clipDurationMs / 1000) / stageCount));
+
+            let keyframeCount = 0;
+            const uniqueBones = new Set();
+            const initialTransforms = {};
+            let mappedBones = 0;
+            for (const st of rawStages) {
+              if (!Array.isArray(st)) continue;
+              for (const op of st) {
+                keyframeCount++;
+                if (op && op.bone && !uniqueBones.has(op.bone)) {
+                  uniqueBones.add(op.bone);
+                  const foundBone = findBone(op.bone);
+                  if (foundBone) {
+                    mappedBones++;
+                    initialTransforms[op.bone] = snapshotBoneTransform(foundBone);
+                  }
+                }
+              }
+            }
+            if (rawStages.length === 0 || keyframeCount === 0 || mappedBones === 0) {
+              window.__samanvayaClipDiagnostics = {
+                clipId: state.activeClipId,
+                keyframeCount,
+                mappedBones,
+                animatedBones: 0,
+                maxAngleDeltaRad: 0,
+                moved: false,
+                initialTransforms,
+                finalTransforms: initialTransforms,
+                stageIndex: 0,
+                totalStages: rawStages.length,
+              };
+              postEvent('error', {
+                code: 'clip_no_motion',
+                message:
+                  'Animation clip "' + state.activeClipId + '" cannot move the avatar ' +
+                  '(keyframes=' + keyframeCount + ', mapped=' + mappedBones + ').',
+              });
+              break;
+            }
+            state.clipDiagnostics = {
+              clipId: state.activeClipId,
+              keyframeCount,
+              mappedBones,
+              animatedSet: {},
+              maxAngleDeltaRad: 0,
+              initialTransforms,
+              stageIndex: 0,
+              totalStages: rawStages.length,
+            };
+            window.__samanvayaClipDiagnostics = {
+              clipId: state.activeClipId,
+              keyframeCount,
+              mappedBones,
+              animatedBones: 0,
+              maxAngleDeltaRad: 0,
+              moved: false,
+              stageIndex: 0,
+              totalStages: rawStages.length,
+            };
+            state.activeStages = rawStages.map((stage) => stage.map((op) => ({ ...op })));
+            const rawDurations = payload.clip && payload.clip.stageDurationsMs;
+            state.activeStageDurationsMs = (Array.isArray(rawDurations) && rawDurations.length === rawStages.length)
+              ? rawDurations.map((v) => Number(v) || 0)
+              : [];
+            state.activeStageState = null;
             state.rafId = requestAnimationFrame((ts) => stepFrame(state.activeClipId, ts));
             break;
+          }
           case 'resetToNeutral':
             stopLoop();
             applyPoseImmediate(payload.defaultPose || state.defaultPose);
@@ -571,7 +885,7 @@ abstract final class AvatarStageHtmlFallback {
             if (state.paused) {
               state.paused = false;
               state.lastFrameTs = null;
-              if (state.rafId === null && state.activeStages.length > 0 && state.activeClipId !== null) {
+              if (state.rafId === null && (state.activeStageState !== null || state.activeStages.length > 0) && state.activeClipId !== null) {
                 state.rafId = requestAnimationFrame((ts) => stepFrame(state.activeClipId, ts));
               }
             }
@@ -589,44 +903,14 @@ abstract final class AvatarStageHtmlFallback {
           case 'setReduceMotion':
             state.reduceMotion = Boolean(payload.enabled);
             break;
+          case 'setPlaybackSpeed':
+            state.playbackSpeed = Math.min(Math.max(Number(payload.speed) || 1.0, 0.25), 2.0);
+            break;
           case 'setCameraView': {
             if (state.camera) {
-              const mode = payload.mode || 'default';
-              if (mode === 'handsCloseup' && findBone('mixamorigRightHand')) {
-                const keys = [
-                  'mixamorigRightHand',
-                  'mixamorigRightHandIndex2',
-                  'mixamorigRightHandMiddle2',
-                  'mixamorigRightHandPinky2',
-                  'mixamorigRightHandThumb2',
-                ];
-                const center = new window.THREE.Vector3();
-                let count = 0;
-                for (let i = 0; i < keys.length; i++) {
-                  const bone = findBone(keys[i]);
-                  if (bone) {
-                    const p = new window.THREE.Vector3();
-                    bone.getWorldPosition(p);
-                    center.add(p);
-                    count++;
-                  }
-                }
-                if (count > 0) {
-                  center.divideScalar(count);
-                  state.camera.fov = 32;
-                  state.camera.position.set(center.x - 0.12, center.y + 0.08, center.z + 0.56);
-                  state.camera.lookAt(center.x, center.y, center.z);
-                  state.camera.updateProjectionMatrix();
-                }
-              } else if (mode === 'fullBody') {
-                state.camera.fov = 38;
-                state.camera.position.set(0, 1.05, 3.35);
-                state.camera.lookAt(0, 0.90, 0);
-                state.camera.updateProjectionMatrix();
-              } else {
-                updateViewportSize();
-              }
-              renderOnce();
+              const mode = payload.mode || 'fullBody';
+              state.cameraMode = mode === 'default' ? 'fullBody' : mode;
+              updateViewportSize();
             }
             break;
           }
@@ -645,13 +929,32 @@ abstract final class AvatarStageHtmlFallback {
             state.nodeLookup = null;
             state.mutatedBones.clear();
             state.avatar = null;
+            state.avatarBounds = null;
+            state.floorShadow = null;
             state.scene = null;
             state.renderer = null;
             break;
         }
       }
 
-      window.SamanvayaAvatarStage = { handleCommand };
+      window.SamanvayaAvatarStage = {
+        handleCommand,
+        getDiagnostics: () => ({
+          lastEvent: window.__samanvayaLastEvent || null,
+          clipDiagnostics: window.__samanvayaClipDiagnostics || null,
+          bones: {
+            rightArm: snapshotBoneTransform(findBone('mixamorigRightArm')),
+            rightForeArm: snapshotBoneTransform(findBone('mixamorigRightForeArm')),
+            rightHand: snapshotBoneTransform(findBone('mixamorigRightHand')),
+            rightIndex1: snapshotBoneTransform(findBone('mixamorigRightHandIndex1')),
+            rightMiddle1: snapshotBoneTransform(findBone('mixamorigRightHandMiddle1')),
+            rightRing1: snapshotBoneTransform(findBone('mixamorigRightHandRing1')),
+            rightPinky1: snapshotBoneTransform(findBone('mixamorigRightHandPinky1')),
+            rightThumb1: snapshotBoneTransform(findBone('mixamorigRightHandThumb1')),
+            leftArm: snapshotBoneTransform(findBone('mixamorigLeftArm')),
+          },
+        }),
+      };
       window.addEventListener('message', (event) => {
         try {
           const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;

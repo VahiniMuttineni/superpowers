@@ -32,6 +32,7 @@ class _SyntheticVerifiedManifestBundle extends CachingAssetBundle {
               'assetPath': 'assets/sign_animations/words/HOME.json',
               'durationMs': 1600,
               'triggers': ['home'],
+              'signerValidated': true,
             },
             {
               'gloss': 'MISSING_CLIP',
@@ -78,24 +79,28 @@ BundledTextToSignService _buildTestBundledService() {
         assetPath: 'assets/sign_animations/words/HOME.json',
         durationMs: 1600,
         triggers: ['home'],
+        isSignerValidated: true,
       ),
       BundledIslWordEntry(
         gloss: 'PERSON',
         assetPath: 'assets/sign_animations/words/PERSON.json',
         durationMs: 1600,
         triggers: ['person'],
+        isSignerValidated: true,
       ),
       BundledIslWordEntry(
         gloss: 'TIME',
         assetPath: 'assets/sign_animations/words/TIME.json',
         durationMs: 1900,
         triggers: ['time'],
+        isSignerValidated: true,
       ),
       BundledIslWordEntry(
         gloss: 'YOU',
         assetPath: 'assets/sign_animations/words/YOU.json',
         durationMs: 1200,
         triggers: ['you'],
+        isSignerValidated: true,
       ),
     ],
     alphabetEntries: [

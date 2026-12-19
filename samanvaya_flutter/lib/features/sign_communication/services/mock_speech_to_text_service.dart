@@ -7,6 +7,10 @@ import 'sign_communication_exceptions.dart';
 import 'speech_to_text_service.dart';
 
 /// Deterministic in-memory mock implementation of [SpeechToTextService].
+///
+/// By default (when no explicit [sampleScript] is injected by a test), this
+/// mock emits **no** fabricated captions and honestly reports that live speech
+/// recognition is not connected yet.
 class MockSpeechToTextService implements SpeechToTextService {
   MockSpeechToTextService({
     List<({String text, bool isFinal})>? sampleScript,
@@ -14,18 +18,12 @@ class MockSpeechToTextService implements SpeechToTextService {
     this.simulateError = false,
     this.simulateUnavailable = false,
     DateTime Function()? clock,
-  }) : _sampleScript = sampleScript ?? _defaultScript,
+  }) : _sampleScript = sampleScript ?? const [],
+       _hasExplicitScript = sampleScript != null,
        _clock = clock ?? DateTime.now;
 
-  static const List<({String text, bool isFinal})> _defaultScript = [
-    (text: 'Namaste,', isFinal: false),
-    (text: 'Namaste, how can I help you', isFinal: false),
-    (text: 'Namaste, how can I help you today?', isFinal: true),
-    (text: 'Please wait here,', isFinal: false),
-    (text: 'Please wait here, the doctor is arriving.', isFinal: true),
-  ];
-
   final List<({String text, bool isFinal})> _sampleScript;
+  final bool _hasExplicitScript;
   final Duration stepDelay;
   final bool simulateError;
   final bool simulateUnavailable;
@@ -80,6 +78,15 @@ class MockSpeechToTextService implements SpeechToTextService {
         ),
       );
     }
+    if (!_hasExplicitScript) {
+      return Stream<CaptionSegment>.error(
+        const SignCommunicationServiceException(
+          'Live speech-to-text is not connected yet (mock/demo mode). '
+          'No captions are fabricated — connect a speech recognition engine to transcribe real audio.',
+          isUnavailable: true,
+        ),
+      );
+    }
 
     _cleanupActiveStream();
     final effectiveLocale = (locale != null && locale.trim().isNotEmpty)
@@ -95,6 +102,10 @@ class MockSpeechToTextService implements SpeechToTextService {
 
     void emitNext() {
       if (_disposed || controller.isClosed || !_isListening.value) {
+        return;
+      }
+      if (_sampleScript.isEmpty) {
+        // Explicit empty script stays open cleanly with zero captions emitted.
         return;
       }
       if (index >= _sampleScript.length) {
@@ -122,6 +133,9 @@ class MockSpeechToTextService implements SpeechToTextService {
     }
 
     controller.onListen = () {
+      if (_sampleScript.isEmpty) {
+        return;
+      }
       if (stepDelay == Duration.zero) {
         scheduleMicrotask(emitNext);
       } else {

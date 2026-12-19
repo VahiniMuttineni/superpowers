@@ -3,11 +3,16 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/feature_view_status.dart';
+import '../models/isl_gesture_definition.dart';
 import '../models/sign_avatar_playback_state.dart';
 import '../models/sign_communication_config.dart';
 import '../models/sign_token.dart';
 import '../services/bundled_text_to_sign_service.dart';
+import '../services/isl_gesture_library.dart';
+import '../services/keyframed_sign_avatar_service.dart';
+import '../services/mock_sign_avatar_service.dart';
 import '../services/mock_text_to_sign_service.dart';
+import '../services/pending_review_drafts.dart';
 import '../services/sign_avatar_service.dart';
 import '../services/sign_communication_exceptions.dart';
 import '../services/text_to_sign_service.dart';
@@ -36,7 +41,10 @@ class TextToSignController extends ChangeNotifier {
   bool _allowFingerspellingFallback;
   List<String> _fingerspelledWords = const [];
   List<SignToken> _playbackTokens = const [];
+  List<PendingReviewDraft> _activePendingDrafts = const [];
   final List<SignSequenceResult> _recentSequences = [];
+  double _playbackSpeed = 1.0;
+  String _cameraViewMode = 'upperBody';
   bool _isDisposed = false;
 
   SignCommunicationConfig get config => _config;
@@ -47,12 +55,105 @@ class TextToSignController extends ChangeNotifier {
   bool get allowFingerspellingFallback => _allowFingerspellingFallback;
   List<String> get fingerspelledWords => _fingerspelledWords;
   List<SignToken> get playbackTokens => _playbackTokens;
+  List<PendingReviewDraft> get activePendingDrafts => _activePendingDrafts;
+  bool get hasActivePendingDraft => _activePendingDrafts.isNotEmpty;
   bool get usedFingerspellingFallback => _fingerspelledWords.isNotEmpty;
   bool get canReplay => _playbackTokens.isNotEmpty;
   bool get isMockMode => _textToSignService is MockTextToSignService;
   bool get isClipPackUnavailable =>
       _textToSignService is BundledTextToSignService &&
       !_textToSignService.isAnimationPackAvailable;
+  bool get isFingerspellingAvailable =>
+      _textToSignService is BundledTextToSignService &&
+      _textToSignService.supportedAlphabets.isNotEmpty;
+  double get playbackSpeed => _playbackSpeed;
+  int get interSignPauseMs {
+    final avatar = _signAvatarService;
+    if (avatar is KeyframedSignAvatarService) {
+      return avatar.interSignPauseMs;
+    }
+    return 150;
+  }
+
+  String get cameraViewMode => _cameraViewMode;
+  List<String> get skippedPunctuation {
+    final src = _lastResult?.sourceText ?? '';
+    if (src.trim().isEmpty) {
+      return const [];
+    }
+    return BundledTextToSignService.extractSkippedPunctuation(src);
+  }
+
+  IslGestureLibrary get gestureLibrary =>
+      IslGestureLibrary.fromTextToSignService(_textToSignService);
+
+  /// Separates vocabulary mapping, animation asset availability, and
+  /// independent ISL signer validation for every token in [lastResult].
+  List<SignTokenResolution> get tokenResolutions {
+    final result = _lastResult;
+    if (result == null) {
+      return const [];
+    }
+    final words = result.tokens
+        .map((t) => t.gloss.trim().toLowerCase().replaceAll('_', ' '))
+        .toList(growable: false);
+    final resolutions = List<SignTokenResolution?>.filled(
+      result.tokens.length,
+      null,
+    );
+    var i = 0;
+    while (i < result.tokens.length) {
+      if (!result.tokens[i].isSupported) {
+        final match = PendingReviewDrafts.matchPhraseAt(words, i);
+        if (match != null) {
+          for (var k = 0; k < match.consumedWordCount; k++) {
+            final idx = i + k;
+            resolutions[idx] = SignTokenResolution(
+              token: result.tokens[idx],
+              mappingStatus: IslMappingStatus.mappedToGloss,
+              animationStatus: AnimationAssetStatus.availableAndLoadable,
+              validationStatus: IslValidationStatus.pendingReview,
+              summaryStatus: IslGestureValidationStatus.pendingReviewDraft,
+              explanation:
+                  '${match.draft.reviewBannerLabel}. '
+                  '${match.draft.sourceName} draft chunk "${match.draft.gloss}" — '
+                  'not yet validated by a fluent ISL signer.',
+            );
+          }
+          i += match.consumedWordCount;
+          continue;
+        }
+      }
+      resolutions[i] = IslGestureLibrary.resolveToken(
+        result.tokens[i],
+        isMockMode: isMockMode,
+        usesFingerspellingFallback:
+            usedFingerspellingFallback && !result.tokens[i].isSupported,
+        isClipPackExcluded: isClipPackUnavailable,
+        isSignerValidated: _isTokenSignerValidated(result.tokens[i]),
+        sourceWord: words[i],
+      );
+      i++;
+    }
+    return [for (final r in resolutions) r!];
+  }
+
+  bool _isTokenSignerValidated(SignToken token) {
+    final svc = _textToSignService;
+    if (svc is BundledTextToSignService) {
+      for (final entry in svc.wordEntries) {
+        if (entry.gloss == token.gloss && entry.assetPath == token.assetPath) {
+          return entry.isSignerValidated;
+        }
+      }
+      for (final entry in svc.alphabetEntries) {
+        if (entry.letter == token.gloss && entry.assetPath == token.assetPath) {
+          return entry.isSignerValidated;
+        }
+      }
+    }
+    return false;
+  }
 
   /// Ephemeral in-memory history of recent translations in the active session.
   /// Never persisted to disk or synced to backend storage.
@@ -143,6 +244,7 @@ class TextToSignController extends ChangeNotifier {
 
     _latestUnsupportedToken = null;
     _fingerspelledWords = const [];
+    _activePendingDrafts = const [];
     final sequence = _textToSignService.convert(
       text,
       locale: _config.effectiveLocale,
@@ -162,11 +264,41 @@ class TextToSignController extends ChangeNotifier {
 
     final resolvedTokens = <SignToken>[];
     final fingerspelled = <String>[];
+    final matchedDrafts = <PendingReviewDraft>[];
+    final seenDraftIds = <String>{};
 
-    for (final token in sequence.tokens) {
+    final normalizedWords = sequence.tokens
+        .map((t) => t.gloss.trim().toLowerCase().replaceAll('_', ' '))
+        .toList(growable: false);
+
+    var i = 0;
+    while (i < sequence.tokens.length) {
+      final token = sequence.tokens[i];
       // Verified word-sign animations always take priority.
       if (token.isSupported) {
         resolvedTokens.add(token);
+        i++;
+        continue;
+      }
+
+      // Separate longest-phrase draft preview lookup: keeps
+      // `token.isSupported == false` in production `SignSequenceResult` while
+      // allowing multi-word Pending Review playback (e.g. "thank you", "good morning").
+      final phraseMatch = PendingReviewDrafts.matchPhraseAt(normalizedWords, i);
+      if (phraseMatch != null) {
+        final draft = phraseMatch.draft;
+        resolvedTokens.add(
+          SignToken(
+            gloss: draft.gloss,
+            assetPath: null,
+            durationMs: draft.durationMs,
+            isSupported: false,
+          ),
+        );
+        if (seenDraftIds.add(draft.gestureId)) {
+          matchedDrafts.add(draft);
+        }
+        i += phraseMatch.consumedWordCount;
         continue;
       }
 
@@ -178,17 +310,20 @@ class TextToSignController extends ChangeNotifier {
         if (fallback.tokens.isNotEmpty) {
           resolvedTokens.addAll(fallback.tokens);
           fingerspelled.add(token.gloss);
+          i++;
           continue;
         }
       }
 
       resolvedTokens.add(token);
+      i++;
     }
 
     _playbackTokens = List.unmodifiable(resolvedTokens);
     _fingerspelledWords = List.unmodifiable(fingerspelled);
+    _activePendingDrafts = List.unmodifiable(matchedDrafts);
 
-    _updatePrePlaybackStatus(sequence, fingerspelled);
+    _updatePrePlaybackStatus(sequence, fingerspelled, matchedDrafts);
     _notifySafely();
 
     await _startAvatarPlayback();
@@ -202,7 +337,11 @@ class TextToSignController extends ChangeNotifier {
     _latestUnsupportedToken = null;
     final result = _lastResult;
     if (result != null) {
-      _updatePrePlaybackStatus(result, _fingerspelledWords);
+      _updatePrePlaybackStatus(
+        result,
+        _fingerspelledWords,
+        _activePendingDrafts,
+      );
     }
     _notifySafely();
     await _startAvatarPlayback();
@@ -213,6 +352,70 @@ class TextToSignController extends ChangeNotifier {
   Future<void> resumePlayback() => _signAvatarService.resume();
 
   Future<void> stopPlayback() => _signAvatarService.stop();
+
+  /// Plays the paused sequence, replays the queued sequence, or translates and
+  /// plays the current input text using the active [SignAvatarService].
+  Future<void> playCurrentOrQueued() async {
+    if (_isDisposed) {
+      return;
+    }
+    if (playbackState.status == SignAvatarPlaybackStatus.paused) {
+      await resumePlayback();
+      return;
+    }
+    if (_playbackTokens.isNotEmpty) {
+      await replayLast();
+      return;
+    }
+    if (_inputText.trim().isNotEmpty) {
+      await convertAndPlay(_inputText);
+    }
+  }
+
+  /// Updates playback speed (`0.25x` to `2.0x`) directly on the active avatar
+  /// service.
+  Future<void> setPlaybackSpeed(double speed) async {
+    if (_isDisposed) {
+      return;
+    }
+    final clamped = speed.clamp(0.25, 2.0).toDouble();
+    _playbackSpeed = clamped;
+    final avatar = _signAvatarService;
+    if (avatar is KeyframedSignAvatarService) {
+      await avatar.setPlaybackSpeed(clamped);
+    } else if (avatar is MockSignAvatarService) {
+      await avatar.setPlaybackSpeed(clamped);
+    }
+    _notifySafely();
+  }
+
+  /// Updates the inter-sign pause duration (`0` to `1500 ms`) on the active
+  /// [KeyframedSignAvatarService].
+  void setInterSignPauseMs(int pauseMs) {
+    if (_isDisposed) {
+      return;
+    }
+    final clamped = pauseMs.clamp(0, 1500);
+    final avatar = _signAvatarService;
+    if (avatar is KeyframedSignAvatarService) {
+      avatar.setInterSignPauseMs(clamped);
+    }
+    _notifySafely();
+  }
+
+  /// Updates the active Three.js camera preset (`fullBody`, `upperBody`,
+  /// `handsCloseup`).
+  Future<void> setCameraViewMode(String mode) async {
+    if (_isDisposed) {
+      return;
+    }
+    _cameraViewMode = mode;
+    final avatar = _signAvatarService;
+    if (avatar is KeyframedSignAvatarService) {
+      await avatar.setCameraView(mode);
+    }
+    _notifySafely();
+  }
 
   void recordUnsupportedToken(SignToken token) {
     if (_isDisposed || _latestUnsupportedToken == token) {
@@ -239,6 +442,7 @@ class TextToSignController extends ChangeNotifier {
     _latestUnsupportedToken = null;
     _fingerspelledWords = const [];
     _playbackTokens = const [];
+    _activePendingDrafts = const [];
     await _signAvatarService.stop();
     _statusInfo = const SignFeatureStateInfo.success();
     _notifySafely();
@@ -261,16 +465,29 @@ class TextToSignController extends ChangeNotifier {
   void _updatePrePlaybackStatus(
     SignSequenceResult sequence,
     List<String> fingerspelled,
+    List<PendingReviewDraft> pendingDrafts,
   ) {
     final textToSignService = _textToSignService;
     final clipPackUnavailable =
         textToSignService is BundledTextToSignService &&
         !textToSignService.isAnimationPackAvailable;
 
-    if (clipPackUnavailable && _playbackTokens.every((t) => !t.isSupported)) {
+    if (pendingDrafts.isNotEmpty) {
+      final names = pendingDrafts.map((d) => d.gloss).join(', ');
+      _statusInfo = SignFeatureStateInfo.success(
+        '${PendingReviewDrafts.pendingBannerLabel}: previewing draft '
+        '$names clip from AI4Bharat INCLUDE (CC BY 4.0). Not marked '
+        'Supported or Verified.',
+      );
+      return;
+    }
+
+    if (_playbackTokens.every((t) => !t.isSupported)) {
       _statusInfo = SignFeatureStateInfo.unavailable(
-        textToSignService.availabilityMessage ??
-            BundledTextToSignService.defaultUnavailableMessage,
+        clipPackUnavailable
+            ? (textToSignService.availabilityMessage ??
+                  BundledTextToSignService.defaultUnavailableMessage)
+            : 'No licensed, validated ISL animation is available for "${sequence.sourceText}". Showing text fallback only — no gesture was performed.',
       );
     } else if (fingerspelled.isNotEmpty) {
       _statusInfo = SignFeatureStateInfo.success(
@@ -295,7 +512,19 @@ class TextToSignController extends ChangeNotifier {
 
   Future<void> _startAvatarPlayback() async {
     try {
-      await _signAvatarService.playSequence(_playbackTokens);
+      final avatar = _signAvatarService;
+      if (avatar is KeyframedSignAvatarService &&
+          _activePendingDrafts.isNotEmpty) {
+        await avatar.playSequence(
+          _playbackTokens,
+          pendingReviewClips: {
+            for (final draft in _activePendingDrafts)
+              draft.gloss.toUpperCase(): draft.buildClip(),
+          },
+        );
+      } else {
+        await avatar.playSequence(_playbackTokens);
+      }
     } on SignCommunicationServiceException catch (e) {
       _statusInfo = e.isUnavailable
           ? SignFeatureStateInfo.unavailable(e.message)

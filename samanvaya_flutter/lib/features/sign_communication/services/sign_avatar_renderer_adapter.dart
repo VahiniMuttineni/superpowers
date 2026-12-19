@@ -46,5 +46,7 @@ abstract interface class SignAvatarRendererAdapter {
 
   Future<void> setReduceMotion(bool enabled);
 
+  Future<void> setPlaybackSpeed(double speed);
+
   Future<void> dispose();
 }

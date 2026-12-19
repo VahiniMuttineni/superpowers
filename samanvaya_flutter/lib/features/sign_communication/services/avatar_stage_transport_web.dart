@@ -77,7 +77,10 @@ class WebAvatarStageTransport implements AvatarStageTransport {
       ..style.border = 'none'
       ..style.width = '100%'
       ..style.height = '100%'
-      ..style.display = 'block';
+      ..style.display = 'block'
+      // Keep the iframe non-interactive so mouse-wheel, trackpad, and touch
+      // scroll gestures over the 3D avatar pass straight to Flutter's page.
+      ..style.pointerEvents = 'none';
 
     void onLoad(web.Event _) {
       if (_disposed || !identical(_iframe, iframe)) {

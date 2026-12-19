@@ -1,0 +1,65 @@
+{
+  "schemaVersion": "samanvaya.isl_gesture_intake.v1",
+  "gestureId": "isl.greetings.namaste",
+  "gloss": "NAMASTE",
+  "category": "greetings",
+  "triggers": ["namaste", "namasthe"],
+  "status": "awaiting_signer_reference",
+  "animationAvailable": false,
+  "isWordTranslation": true,
+  "rigTarget": {
+    "modelAssetPath": "assets/avatar/samanvaya_office_man_cc0.glb",
+    "sha256": "d468fb077ba7f30db5e07c403bc6ae179ef8165d62dcbdadd84ef0b85efddedb",
+    "requiredBones": [
+      "mixamorigNeck",
+      "mixamorigLeftArm",
+      "mixamorigLeftForeArm",
+      "mixamorigLeftHand",
+      "mixamorigLeftHandThumb1",
+      "mixamorigLeftHandIndex1",
+      "mixamorigLeftHandMiddle1",
+      "mixamorigLeftHandRing1",
+      "mixamorigLeftHandPinky1",
+      "mixamorigRightArm",
+      "mixamorigRightForeArm",
+      "mixamorigRightHand",
+      "mixamorigRightHandThumb1",
+      "mixamorigRightHandIndex1",
+      "mixamorigRightHandMiddle1",
+      "mixamorigRightHandRing1",
+      "mixamorigRightHandPinky1"
+    ]
+  },
+  "signerReferenceRequirements": {
+    "minimumTakes": 3,
+    "frameRateFps": 30,
+    "cameraAngles": ["front_straight_on", "45_degree_right_oblique"],
+    "framing": "Head-to-hips with full arm extension margin so neither elbow nor fingertips clip",
+    "lighting": "Even diffused front lighting; plain contrasting matte background",
+    "clothing": "Solid fitted top with rolled/fitted sleeves so wrist and finger joints are clearly visible",
+    "neutralHolds": "Hold relaxed neutral stance 1 second before signing and 1 second after returning to neutral",
+    "nonManualCuesToConfirm": [
+      "head_nod (confirm angle and timing with fluent ISL signer)",
+      "eyebrows / facial expression (neutral polite vs warm greeting)",
+      "gaze (steady forward camera eye contact)"
+    ],
+    "regionalVariationCheck": "Confirm with fluent ISL signer whether variant differences apply across regions"
+  },
+  "provenance": {
+    "sourceType": "original_signer_video",
+    "license": "PENDING — signer release & CC-BY-4.0 / CC0 permission required",
+    "creator": null,
+    "attribution": null,
+    "consentConfirmed": false,
+    "referenceAssetSha256": null
+  },
+  "signerValidation": {
+    "status": "awaiting_signer_reference",
+    "reviewerName": null,
+    "reviewerRole": null,
+    "validatedAt": null,
+    "dialectNotes": null,
+    "evidenceNotes": "No keyframes authored or imported yet. Sign-Kit files remain strictly excluded."
+  },
+  "keyframes": []
+}
