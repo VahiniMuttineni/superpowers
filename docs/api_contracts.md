@@ -1,6 +1,6 @@
 # API & Service Contracts — Samanvaya
 
-> **Status:** Stage 5.5 Real Serverpod-backed Flutter Service Adapters Complete (branch: `integration`).
+> **Status:** Stage 5.5.1 Shared TTS Playback Coordinator Complete (branch: `integration`).
 >
 > Member 1's shared Flutter interfaces/mocks, Serverpod database models/migrations (`20261219100158768-preferences-and-quick-phrases`), authenticated Serverpod RPC endpoints (`UserPreferencesEndpoint`, `QuickPhraseEndpoint`), and real Serverpod-backed Flutter service adapters (`ServerpodPreferencesService`, `ServerpodQuickPhraseService`, `ServerpodAccessibilityProfileService` backed by `LocalKeyValueStore` / `SharedPreferencesAsync`) are implemented. `AppConfig(useMockServices: false)` (or `--dart-define=USE_MOCK_SERVICES=false`) wires the real adapters without silently falling back to mocks. `main.dart` wiring to Member 4's `SamanvayaHomeShell` remains pending.
 
@@ -114,6 +114,33 @@ Existing DTO: `Greeting` (`samanvaya_server/lib/src/greetings/greeting.spy.yaml`
   - `AppShellBuilder` & `AppDependenciesScope` (`lib/core/services/app_shell_contract.dart`) — bootstrap integration contract for Member 4's application shell.
 
 > Note: `QuickPhraseService` (`lib/core/services/quick_phrase_service.dart`, with `dispose()`) and `AccessibilityProfileService` (`lib/core/services/accessibility_profile_service.dart`) are also implemented with in-memory mocks (`MockQuickPhraseService`, `MockAccessibilityProfileService`).
+
+### 3.5 Shared `SpeechCoordinator` (Stage 5.5.1 — Local Dart Interface)
+- **Kind:** Local Dart interface (`samanvaya_flutter/lib/core/services/speech_coordinator.dart`)
+- **Owner:** Member 1 | **Consumers:** Member 2 (`blindAssistance`), Member 3 (`signCommunication`), Member 4 (`aacCommunication`, `environmental`)
+- **Implementations:**
+  - `FlutterTtsSpeechCoordinator` (`lib/core/services/flutter_tts_speech_coordinator.dart`) — single shared lazily initialized `FlutterTts` engine serialized via an internal async queue (`awaitSpeakCompletion(false)` to prevent stop deadlocks), module-switch automatic-announcement gating (`skippedInactiveModule`), stale-callback immunity during preemption/stop/setup/dispose, ephemeral non-logged `activeText`, and graceful platform/locale failures. *(Upstream limitation: `flutter_tts 4.2.5` callbacks carry no utterance ID, so a severely delayed native callback arriving after a replacement `engine.speak()` starts cannot be distinguished from the replacement utterance in Dart.)*
+  - `MockSpeechCoordinator` (`lib/core/services/mock_speech_coordinator.dart`) — deterministic in-memory mock mirroring priority, preemption, ownership, module-switch gating, and unavailable rules.
+- **Exact contract:**
+  ```dart
+  enum SpeechOwner { blindAssistance, signCommunication, aacCommunication, environmental, system }
+  enum SpeechPriority { automatic, explicit }
+  enum SpeechOutcome { completed, skippedBusy, skippedInactiveModule, skippedEmpty, cancelled, unavailable }
+
+  abstract interface class SpeechCoordinator {
+    ValueListenable<SpeechPlaybackState> get state;
+    Future<SpeechOutcome> speak(SpeechRequest request);
+    Future<void> stopForOwner(SpeechOwner owner);
+    Future<void> stopAll();
+    Future<void> onActiveModuleChanged(SpeechOwner? activeOwner);
+    void dispose();
+  }
+  ```
+- **Priority & alert rules:**
+  - `explicit` speech (AAC quick phrases, typed speech, user "Read aloud") preempts active `automatic` speech and earlier `explicit` speech, and is **never** gated by `audioAlertsEnabled`.
+  - `automatic` announcements **never** interrupt active `explicit` speech (`SpeechOutcome.skippedBusy`); callers check `PreferencesService.state.value.current.audioAlertsEnabled` before submitting `automatic` requests.
+  - `automatic` speech preempts another `automatic` utterance only when `interrupt: true`.
+- **Lifecycle:** Exposed via `AppDependencies.speechCoordinator` (optional on base `const AppDependencies(...)` for compatibility; always populated by `mock()`, `serverpod()`, and `initializeForBootstrap()`). Always disposed by `AppDependencies.dispose()`.
 
 ---
 

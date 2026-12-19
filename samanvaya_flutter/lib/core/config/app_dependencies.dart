@@ -2,15 +2,18 @@ import 'package:samanvaya_client/samanvaya_client.dart' as sp;
 
 import '../../client.dart' as app_client;
 import '../services/accessibility_profile_service.dart';
+import '../services/flutter_tts_speech_coordinator.dart';
 import '../services/local_key_value_store.dart';
 import '../services/mock_accessibility_profile_service.dart';
 import '../services/mock_preferences_service.dart';
 import '../services/mock_quick_phrase_service.dart';
+import '../services/mock_speech_coordinator.dart';
 import '../services/preferences_service.dart';
 import '../services/quick_phrase_service.dart';
 import '../services/serverpod_accessibility_profile_service.dart';
 import '../services/serverpod_preferences_service.dart';
 import '../services/serverpod_quick_phrase_service.dart';
+import '../services/speech_coordinator.dart';
 import 'app_config.dart';
 
 /// Shared dependency injection container owned by Member 1.
@@ -25,6 +28,7 @@ class AppDependencies {
     required this.quickPhraseService,
     required this.accessibilityProfileService,
     required this.isMockMode,
+    this.speechCoordinator,
   });
 
   /// Creates an isolated in-memory mock container that requires no running
@@ -34,6 +38,7 @@ class AppDependencies {
     UserPreferencesDraft initialPreferences = const UserPreferencesDraft(),
     List<QuickPhraseItem>? seedPhrases,
     UserDisplayProfile initialProfile = UserDisplayProfile.guest,
+    SpeechCoordinator? speechCoordinator,
   }) {
     return AppDependencies(
       config: config,
@@ -46,16 +51,21 @@ class AppDependencies {
       accessibilityProfileService: MockAccessibilityProfileService(
         initialProfile: initialProfile,
       ),
+      speechCoordinator:
+          speechCoordinator ??
+          MockSpeechCoordinator(defaultLocale: config.defaultLocale),
       isMockMode: true,
     );
   }
 
-  /// Creates a container backed by real Serverpod endpoints and per-user
-  /// isolated local caching. Never silently substitutes mock data.
+  /// Creates a container backed by real Serverpod endpoints, per-user
+  /// isolated local caching, and a single shared [FlutterTtsSpeechCoordinator].
+  /// Never silently substitutes mock data.
   factory AppDependencies.serverpod({
     required sp.Client serverpodClient,
     AppConfig config = const AppConfig(useMockServices: false),
     LocalKeyValueStore? keyValueStore,
+    SpeechCoordinator? speechCoordinator,
   }) {
     final store = keyValueStore ?? SharedPreferencesKeyValueStore();
     return AppDependencies(
@@ -73,6 +83,9 @@ class AppDependencies {
             client: serverpodClient,
             store: store,
           ),
+      speechCoordinator:
+          speechCoordinator ??
+          FlutterTtsSpeechCoordinator(defaultLocale: config.defaultLocale),
       isMockMode: false,
     );
   }
@@ -88,10 +101,14 @@ class AppDependencies {
     AppConfig? config,
     sp.Client? serverpodClient,
     LocalKeyValueStore? keyValueStore,
+    SpeechCoordinator? speechCoordinator,
   }) async {
     final resolvedConfig = config ?? AppConfig.fromEnvironment();
     if (resolvedConfig.useMockServices) {
-      final dependencies = AppDependencies.mock(config: resolvedConfig);
+      final dependencies = AppDependencies.mock(
+        config: resolvedConfig,
+        speechCoordinator: speechCoordinator,
+      );
       await dependencies.preferencesService.load();
       await dependencies.quickPhraseService.load();
       return dependencies;
@@ -114,6 +131,7 @@ class AppDependencies {
       serverpodClient: resolvedClient,
       config: resolvedConfig,
       keyValueStore: keyValueStore,
+      speechCoordinator: speechCoordinator,
     );
 
     // PreferencesService.load() hydrates cache immediately and records any
@@ -138,6 +156,13 @@ class AppDependencies {
   final QuickPhraseService quickPhraseService;
   final AccessibilityProfileService accessibilityProfileService;
 
+  /// Shared single-engine TTS playback coordinator used by Members 2, 3, and 4.
+  ///
+  /// Optional on the base `const AppDependencies(...)` constructor for backward
+  /// compatibility; always populated by [AppDependencies.mock],
+  /// [AppDependencies.serverpod], and [AppDependencies.initializeForBootstrap].
+  final SpeechCoordinator? speechCoordinator;
+
   /// `true` when services are wired to local in-memory mocks.
   final bool isMockMode;
 
@@ -145,6 +170,7 @@ class AppDependencies {
   void dispose() {
     preferencesService.dispose();
     quickPhraseService.dispose();
+    speechCoordinator?.dispose();
     final profileService = accessibilityProfileService;
     if (profileService is ServerpodAccessibilityProfileService) {
       profileService.dispose();

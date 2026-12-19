@@ -3,10 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:samanvaya/core/config/app_config.dart';
 import 'package:samanvaya/core/config/app_dependencies.dart';
 import 'package:samanvaya/core/services/app_shell_contract.dart';
+import 'package:samanvaya/core/services/flutter_tts_speech_coordinator.dart';
 import 'package:samanvaya/core/services/local_key_value_store.dart';
+import 'package:samanvaya/core/services/mock_speech_coordinator.dart';
 import 'package:samanvaya/core/services/serverpod_accessibility_profile_service.dart';
 import 'package:samanvaya/core/services/serverpod_preferences_service.dart';
 import 'package:samanvaya/core/services/serverpod_quick_phrase_service.dart';
+import 'package:samanvaya/core/services/speech_coordinator.dart';
 import 'package:samanvaya_client/samanvaya_client.dart' as sp;
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart';
 
@@ -45,6 +48,10 @@ void main() {
         expect(
           (await dependencies.accessibilityProfileService.getProfile()).isGuest,
           isTrue,
+        );
+        expect(
+          dependencies.speechCoordinator,
+          isA<MockSpeechCoordinator>(),
         );
       },
     );
@@ -92,6 +99,10 @@ void main() {
           isA<ServerpodAccessibilityProfileService>(),
         );
         expect(
+          dependencies.speechCoordinator,
+          isA<FlutterTtsSpeechCoordinator>(),
+        );
+        expect(
           (await dependencies.accessibilityProfileService.getProfile()).isGuest,
           isTrue,
         );
@@ -124,6 +135,39 @@ void main() {
       );
 
       expect(resolved, same(dependencies));
+    });
+
+    test(
+      'preserves backward-compatible const constructor without speechCoordinator',
+      () {
+        final mock = AppDependencies.mock();
+        final compat = AppDependencies(
+          config: mock.config,
+          preferencesService: mock.preferencesService,
+          quickPhraseService: mock.quickPhraseService,
+          accessibilityProfileService: mock.accessibilityProfileService,
+          isMockMode: true,
+        );
+        addTearDown(mock.dispose);
+
+        expect(compat.speechCoordinator, isNull);
+        expect(mock.speechCoordinator, isA<MockSpeechCoordinator>());
+      },
+    );
+
+    test('dispose disposes injected speechCoordinator', () async {
+      final coordinator = MockSpeechCoordinator(manualCompletion: true);
+      final dependencies = AppDependencies.mock(speechCoordinator: coordinator);
+      final active = coordinator.speak(
+        const SpeechRequest(
+          owner: SpeechOwner.aacCommunication,
+          text: 'Hello',
+          priority: SpeechPriority.explicit,
+        ),
+      );
+
+      dependencies.dispose();
+      expect(await active, SpeechOutcome.cancelled);
     });
   });
 }

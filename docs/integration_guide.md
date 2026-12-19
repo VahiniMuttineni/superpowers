@@ -118,10 +118,54 @@ Shared native plugins installed by Member 1 (`samanvaya_flutter/pubspec.yaml`):
 - Distinguish **denied** (show retry prompt) from **permanently denied** (offer guidance to OS settings + fallback to Demo/Mock mode).
 - Keep all UI accessible with clear status banners when hardware or permissions are unavailable.
 
-### TTS Coordination Rules (Members 2 & 3)
-- Both `AnnouncementService` (Member 2) and `CommunicationTtsService` (Member 3) share `flutter_tts`.
-- Stop/cancel active speech when switching feature screens (`stop()` in `dispose()`).
-- Use `interrupt: true` only for urgent obstacle/proximity alerts; honor `PreferencesService.audioAlertsEnabled` and `voiceLocale ?? preferredLanguage` (default `'en'`).
+### TTS Coordination Rules (Members 2, 3 & 4 — Stage 5.5.1)
+All speech output across Samanvaya shares the single **`SpeechCoordinator`** instance exposed on `AppDependenciesScope.of(context).speechCoordinator` (never instantiate `FlutterTts()` directly in feature modules):
+- **Member 2 (`AnnouncementService` — automatic obstacle/person/OCR alerts):**
+  ```dart
+  if (!prefs.state.value.current.audioAlertsEnabled) return;
+  await speech?.speak(
+    SpeechRequest(
+      owner: SpeechOwner.blindAssistance,
+      text: message,
+      priority: SpeechPriority.automatic,
+      interrupt: isUrgentObstacle,
+      locale: prefs.state.value.current.voiceLocale ??
+          prefs.state.value.current.preferredLanguage,
+    ),
+  );
+  // In screen/controller dispose():
+  await speech?.stopForOwner(SpeechOwner.blindAssistance);
+  ```
+- **Member 3 (`CommunicationTtsService` — explicit sign-to-speech & typed output):**
+  ```dart
+  await speech?.speak(
+    SpeechRequest(
+      owner: SpeechOwner.signCommunication,
+      text: message,
+      priority: SpeechPriority.explicit, // preempts automatic alerts
+      locale: prefs.state.value.current.voiceLocale ??
+          prefs.state.value.current.preferredLanguage,
+    ),
+  );
+  // In screen/controller dispose():
+  await speech?.stopForOwner(SpeechOwner.signCommunication);
+  ```
+- **Member 4 (AAC quick-phrase board — explicit user speech, NEVER gated by `audioAlertsEnabled`):**
+  ```dart
+  // Always speak explicit AAC phrases even when audioAlertsEnabled is false!
+  await speech?.speak(
+    SpeechRequest(
+      owner: SpeechOwner.aacCommunication,
+      text: phrase.phraseText,
+      priority: SpeechPriority.explicit,
+      locale: phrase.locale,
+    ),
+  );
+  // In navigation shell on tab/route change:
+  await speech?.onActiveModuleChanged(nextSpeechOwnerOrNull);
+  ```
+- **Rules:** Use `SpeechPriority.explicit` only for direct user-initiated speech; use `SpeechPriority.automatic` for background alerts. Automatic announcements never interrupt explicit speech (`SpeechOutcome.skippedBusy`). Stop active speech on screen exit with `stopForOwner(...)`, and notify `onActiveModuleChanged(...)` when switching navigation modules — once called, delayed automatic announcements from inactive modules return `SpeechOutcome.skippedInactiveModule` (`SpeechOwner.system` and direct `explicit` speech remain allowed). Active speech text is ephemeral in memory only and is never persisted or logged.
+- **Native callback limitation (`flutter_tts 4.2.5`):** Platform callbacks (`speak.onStart`, `speak.onComplete`, `speak.onCancel`, `speak.onError`) carry **no utterance ID**. Calling `stop()` before replacement utterances and guarding with monotonic tokens blocks stale callbacks arriving during preemption, stopping, setup, and disposal; however, a severely delayed native callback fired *after* a replacement `engine.speak()` has already started cannot be distinguished from the replacement utterance in Dart. Verify real callback timing on physical Android/iOS devices during integration.
 
 ### 3D Sign-Language Avatar Rendering, Security & Licensing (Stage 5.3.2 — Member 3)
 
