@@ -1,0 +1,123 @@
+# Team Development Checkpoint — Samanvaya
+
+> **Connect Every Sense, Empower Every Ability.**
+>
+> **Status:** Stage 4.4 Checkpoint 1 Plan (branch: `integration`). No code, migrations, dependencies, or folder renames have been executed yet.
+
+## 1. Required Tool Versions
+
+| Tool | Required / Verified Version | Notes |
+| --- | --- | --- |
+| **Flutter** | `^3.44.4` (verified: `3.50.3` stable) | Matches `samanvaya_flutter/pubspec.yaml` |
+| **Dart** | `^3.12.2` (verified: `3.14.3` stable) | Bundled with Flutter |
+| **Serverpod CLI** | `4.2.0` (exact match) | Matches `serverpod: 4.2.0` |
+| **Git** | Modern Git (verified: `2.54.0`) | Configure a GitHub noreply email locally for this **public** repo |
+| **PostgreSQL** | Not required separately for local dev | Serverpod `4.2.0` embeds PostgreSQL automatically |
+| **Docker** | Optional | Only for `samanvaya_server/docker-compose.yaml` |
+
+## 2. Clone & Branch Checkout Commands
+
+Repository (PUBLIC): `https://github.com/VahiniMuttineni/superpowers.git`
+
+```sh
+git clone https://github.com/VahiniMuttineni/superpowers.git samanvaya
+cd samanvaya
+git config --local user.email "<YOUR_ID>+<YOUR_USERNAME>@users.noreply.github.com"
+dart pub get
+dart analyze
+```
+
+Check out **only** your assigned branch:
+- **Member 1 (Backend & Integration):** `git checkout integration && git pull origin integration`
+- **Member 2 (Blind & Visual Assistance):** `git checkout feature/member-2 && git pull origin feature/member-2`
+- **Member 3 (Deaf & Sign Communication):** `git checkout feature/member-3 && git pull origin feature/member-3`
+- **Member 4 (Environmental & Accessibility):** `git checkout feature/member-4 && git pull origin feature/member-4`
+
+## 3. Stable Routes & Entry Screen Classes (Checkpoint 1 Contract)
+
+| Route Constant | Path | Entry Screen Class | Owner | Target Folder |
+| --- | --- | --- | --- | --- |
+| `AppRoutes.home` | `/` | `SamanvayaHomeShell` | Member 4 | `lib/navigation/` |
+| `AppRoutes.signIn` | `/sign-in` | `SignInScreen` *(preserved)* | Member 1 | `lib/screens/` |
+| `AppRoutes.blindAssistance` | `/blind-assistance` | `BlindAssistanceScreen` | Member 2 | `lib/features/blind_assistance/screens/` |
+| `AppRoutes.signCommunication` | `/sign-communication` | `SignCommunicationScreen` | Member 3 | `lib/features/sign_communication/screens/` |
+| `AppRoutes.environmental` | `/environmental` | `EnvironmentalScreen` | Member 4 | `lib/features/environmental/screens/` |
+| `AppRoutes.accessibility` | `/accessibility` | `AccessibilityHomeScreen` | Member 4 | `lib/features/accessibility/screens/` |
+| `AppRoutes.accessibilityPreferences` | `/accessibility/preferences` | `AccessibilityProfileScreen` | Member 4 | `lib/features/accessibility/screens/` |
+| `AppRoutes.quickPhrases` | `/accessibility/aac` | `QuickPhrasesBoardScreen` | Member 4 | `lib/features/accessibility/screens/` |
+| `AppRoutes.visualSchedules` | `/accessibility/schedules` | `VisualScheduleScreen` | Member 4 | `lib/features/accessibility/screens/` |
+
+## 4. Exact Checkpoint 1 Deliverables (Per Member)
+
+**Goal:** Every member works independently using mocks — **no database migration or Serverpod Cloud deployment required before parallel development starts.**
+
+### Member 1 Deliverables (`integration`)
+1. `lib/core/config/app_dependencies.dart` — DI container holding shared services (`PreferencesService`, `QuickPhraseService`, `AccessibilityProfileService`).
+2. `lib/core/services/preferences_service.dart` + `mock_preferences_service.dart` — offline-first interface & mock (includes `sensoryFriendlyMode`, `simplifiedLayout`, `version`, conflict simulation, all-alerts warning helper).
+3. `lib/core/services/quick_phrase_service.dart` + `mock_quick_phrase_service.dart` — abstract interface & starter English mock phrases.
+4. `lib/core/services/accessibility_profile_service.dart` + `mock_accessibility_profile_service.dart` — guest/profile facade.
+5. `lib/main.dart` — minimal bootstrap creating `AppDependencies` (mock-capable) and passing it to Member 4's `SamanvayaHomeShell`.
+6. *(Stage 5 follow-up, non-blocking for Checkpoint 1)*: `user_preferences.spy.yaml`, `quick_phrase.spy.yaml`, endpoints, and migration.
+
+### Member 2 Deliverables (`feature/member-2`)
+1. `BlindAssistanceScreen` placeholder entry screen (renders accessible layout with `loading`/`success`/`error`/`unavailable` preview states).
+2. Stub local interfaces + mocks: `CameraService`, `ObjectDetectionService`, `OcrService`, `AnnouncementService`, `HapticFeedbackService`, `ProximityAlertFeedbackService`.
+3. Widget test verifying `BlindAssistanceScreen` renders cleanly with mocks.
+
+### Member 3 Deliverables (`feature/member-3`)
+1. `SignCommunicationScreen` placeholder entry screen (captions + avatar area + gesture status placeholder).
+2. Stub local interfaces + mocks: `SpeechToTextService`, `CommunicationTtsService`, `SignRecognitionService`, `TextToSignService`, `SignAvatarService`, `SignAvatarViewContract`.
+3. Placeholder folders `assets/avatar/` and `assets/sign_animations/` (once folder migration runs).
+4. Widget test verifying `SignCommunicationScreen` and avatar fallback state with mocks.
+
+### Member 4 Deliverables (`feature/member-4`)
+1. `lib/navigation/app_shell.dart` (`SamanvayaHomeShell`) & `lib/app/routes/app_routes.dart` — main navigation linking to all routes above in guest mode.
+2. `lib/app/theme/app_theme.dart` — shared accessible theme reacting to `highContrast`, `textScale`, `reduceMotion`, `sensoryFriendlyMode`, and `simplifiedLayout`.
+3. Placeholder entry screens: `EnvironmentalScreen`, `AccessibilityHomeScreen`, `AccessibilityProfileScreen`, `QuickPhrasesBoardScreen`, `VisualScheduleScreen`.
+4. Stub local interfaces + mocks: `LocationService`, `WeatherService`, `EnvironmentalAlertService`, optional `MotionSensorService`, `VisualScheduleService`, `SensoryModeService`.
+5. Widget tests verifying navigation and sensory-friendly theme toggles with `MockPreferencesService`.
+
+## 5. Expected Dependencies (Centralized Under Member 1 — Do Not Install Yet)
+
+| Candidate Area | Consumer(s) | Status |
+| --- | --- | --- |
+| `shared_preferences` | Member 1 (`PreferencesService`), Member 4 (guest phrases, local visual schedules) | **Evaluated first** |
+| Shared camera plugin | Member 2 (`CameraService`), Member 3 (`SignRecognitionService`) | Pending single shared choice |
+| Shared TTS & vibration plugins | Member 2 (`AnnouncementService`, haptics), Member 3 (`CommunicationTtsService`) | Pending single shared choice |
+| On-device object detection & OCR plugins | Member 2 | Pending target-device review |
+| Speech-to-text plugin | Member 3 (`SpeechToTextService`) | Pending platform check |
+| 3D avatar / animation format | Member 3 (`assets/avatar/`, `assets/sign_animations/`) | Pending asset size/web check |
+| Location, HTTP/weather, motion sensors | Member 4 | Pending review (prefer unauthenticated weather API for MVP) |
+
+**Request process:** Never edit `pubspec.yaml`, `pubspec.lock`, or platform permission files directly. Send Member 1 the package/permission name, reason, target platforms, and denied/unsupported fallback behavior.
+
+## 6. Branch Sync & Pull Request Commands
+
+```sh
+git fetch origin
+git status
+git merge origin/integration
+dart pub get
+dart analyze
+dart format --output=none --set-exit-if-changed .
+```
+
+Open PRs into **`integration`** (never directly to `main`). Keep PRs small, scoped to owned paths, and free of unrelated formatting changes, secrets, or manual edits to generated Serverpod code. Never force-push shared branches.
+
+## 7. Running Features Independently with Mocks
+
+1. Launch via **Serverpod App Studio** (works in guest mode without signing in or running migrations).
+2. Navigate directly via `AppRoutes` (`/blind-assistance`, `/sign-communication`, `/environmental`, `/accessibility`).
+3. Run targeted feature tests:
+   ```sh
+   cd samanvaya_flutter
+   flutter test test/features/<module>
+   ```
+
+## 8. Checkpoint 1 Acceptance Criteria
+
+- [ ] Coordinated folder migration executed cleanly via `git mv` (zero duplicate files).
+- [ ] All stub screens, service interfaces, mocks, `AppRoutes`, `AppTheme`, and `SamanvayaHomeShell` compile with `dart analyze` (`No issues found!`) and `dart format --output=none --set-exit-if-changed .`.
+- [ ] App launches in guest mode and navigates between all feature routes without an active backend migration or cloud deployment.
+- [ ] Every member has pulled Checkpoint 1 from `origin/integration` onto their feature branch.
+- [ ] Environmental sound recognition scope decision is recorded before Member 3 commits to it.

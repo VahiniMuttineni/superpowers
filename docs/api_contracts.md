@@ -1,53 +1,434 @@
-# API Contracts — Samanvaya
+# API & Service Contracts — Samanvaya
 
-This document tracks Serverpod RPC endpoints and data transfer objects (DTOs) exposed from `samanvaya_server` to `samanvaya_flutter` via the generated `samanvaya_client`.
+> **Status:** Stage 4.4 Official Hybrid Integration Contracts (branch: `integration`).
+>
+> Only the baseline Serverpod endpoints exist in code today. All planned Serverpod endpoints, local Dart interfaces, and external provider contracts below are documentation specifications — **no feature code or AI models are implemented yet.**
 
-## 1. Existing Baseline Endpoints
+## 1. Contract Classification Legend
+
+| Kind | Where It Runs | Transport |
+| --- | --- | --- |
+| **Serverpod RPC** | `samanvaya_server` + PostgreSQL | Generated `samanvaya_client` (HTTP/WebSocket) |
+| **Local Dart Interface** | On-device inside `samanvaya_flutter` | In-process Dart calls / streams (no Serverpod RPC) |
+| **External Provider API** | Third-party weather/geocoding API (optional) | Direct HTTPS adapter with timeout, fallback & no secret committed |
+
+## 2. Existing Baseline Serverpod RPC Endpoints (Preserved)
 
 | Client Accessor | Server Class | File | Auth | Methods |
 | --- | --- | --- | --- | --- |
-| `client.greeting` | `GreetingEndpoint` | `samanvaya_server/lib/src/greetings/greeting_endpoint.dart` | Starter sample | `Future<Greeting> hello(Session session, String name)` |
-| `client.emailIdp` | `EmailIdpEndpoint` | `samanvaya_server/lib/src/auth/email_idp_endpoint.dart` | Built-in Serverpod Auth IDP | Inherited from `EmailOtpIdpBaseEndpoint` |
-| `client.jwtRefresh` | `JwtRefreshEndpoint` | `samanvaya_server/lib/src/auth/jwt_refresh_endpoint.dart` | Built-in Serverpod Auth Core | Inherited from `RefreshJwtTokensEndpoint` |
+| `client.greeting` | `GreetingEndpoint` | `samanvaya_server/lib/src/greetings/greeting_endpoint.dart` | Starter | `Future<Greeting> hello(Session session, String name)` |
+| `client.emailIdp` | `EmailIdpEndpoint` | `samanvaya_server/lib/src/auth/email_idp_endpoint.dart` | Built-in Auth IDP | Inherited from `EmailOtpIdpBaseEndpoint` |
+| `client.jwtRefresh` | `JwtRefreshEndpoint` | `samanvaya_server/lib/src/auth/jwt_refresh_endpoint.dart` | Built-in Auth Core | Inherited from `RefreshJwtTokensEndpoint` |
+| `client.modules.serverpod_auth_core.userProfileInfo` | Built-in module | `serverpod_auth_idp_server` | Authenticated | `get()` (returns `UserProfileModel`) |
 
-### Existing Baseline DTOs
+Existing DTO: `Greeting` (`samanvaya_server/lib/src/greetings/greeting.spy.yaml`).
 
-| Model | File | Fields |
-| --- | --- | --- |
-| `Greeting` | `samanvaya_server/lib/src/greetings/greeting.spy.yaml` | `message: String`, `author: String`, `timestamp: DateTime` |
+---
 
-> Built-in Relic web routes (such as `/assets/assets/config.json` and static fallback handling) are configured in `samanvaya_server/lib/server.dart`.
+## 3. Member 1 Contracts — Backend & Integration (`integration`)
 
-## 2. How Endpoints Map to `samanvaya_client`
+### 3.1 Built-in User Profile Retrieval & Editing (Serverpod RPC — Reuse Auth Core)
+- **Kind:** Serverpod RPC (existing `serverpod_auth_core` module)
+- **Owner:** Member 1 | **Consumers:** Member 4 (`AccessibilityProfileService`), app shell header/account menu
+- **Retrieval (existing):** `client.modules.serverpod_auth_core.userProfileInfo.get()`
+- **Editing (optional Stage 5 addition):** Expose `class UserProfileEditEndpoint extends UserProfileEditBaseEndpoint {}` in `samanvaya_server/lib/src/auth/` to reuse Serverpod's built-in profile editing instead of creating a custom profile table.
+- **Validation / errors:** Handled by `serverpod_auth_core`; returns auth error when unauthenticated.
+- **Offline behavior:** Display cached profile name/email (or "Guest") when offline.
+- **Mock:** `MockAccessibilityProfileService` returns a guest or sample local profile.
 
-- Endpoint classes extend `Endpoint` and end with the `Endpoint` suffix (e.g., `GreetingEndpoint` becomes `client.greeting`).
-- All public methods accept `Session session` as their first server-side parameter; Serverpod omits `session` in the generated client method signature.
-- Every parameter and return type must be a Serverpod-serializable type (primitives, `DateTime`, `UuidValue`, collections, or `.spy.yaml` models).
-- After changing any endpoint or `.spy.yaml` model, regenerate `samanvaya_client` before updating Flutter callers.
-
-## 3. Contract Template (Copy per Endpoint)
-
-```markdown
-### <EndpointName> (`client.<accessor>`)
-- **Owner:** Member X (`features/<module>/`)
-- **Server file:** `samanvaya_server/lib/src/<path>/<endpoint>.dart`
-- **Authentication required:** Yes | No
+### 3.2 `UserPreferencesEndpoint` (Serverpod RPC — Planned)
+- **Kind:** Serverpod RPC (`samanvaya_server/lib/src/preferences/user_preferences_endpoint.dart`)
+- **Owner:** Member 1 | **Consumers:** `PreferencesService` (shared across Members 2, 3, 4)
+- **Auth:** `requireLogin => true`; `authUserId` always derived from `session.authenticated?.authUserId`.
 - **Methods:**
-  - `methodName(param: Type) -> ReturnType`
-    - **Behavior:** <TBD>
-    - **Validation / errors:** <TBD>
-- **Status:** Draft | Agreed | Implemented
-```
+  ```dart
+  Future<UserPreferences?> getMyPreferences(Session session)
+  Future<UserPreferencesSaveResult> saveMyPreferences(
+    Session session,
+    UserPreferencesInput input,
+    int? expectedVersion,
+  )
+  Future<UserPreferencesSaveResult> resetMyPreferences(
+    Session session,
+    int? expectedVersion,
+  )
+  ```
+- **Input / Output models:**
+  - `UserPreferencesInput`: `preferredLanguage`, `voiceLocale?`, `textScale`, `highContrast`, `reduceMotion`, `sensoryFriendlyMode`, `simplifiedLayout`, `captionsEnabled`, `audioAlertsEnabled`, `hapticAlertsEnabled`, `visualAlertsEnabled`.
+  - `UserPreferencesSaveResult`: `conflict: bool`, `preferences: UserPreferences` (saved row on success; latest server row on conflict).
+- **Validation:** BCP-47 tags (max 16 chars), `textScale` finite in `[0.8, 2.0]`, booleans.
+- **Concurrency / error handling:** Create expects `expectedVersion == null` (`version = 1`). Update checks `expectedVersion == current.version` atomically and increments `version + 1`. Stale `expectedVersion` returns `conflict: true` with current server row — **never silently overwrites unsynced local edits**. Invalid inputs throw serializable validation exception.
+- **Permissions / offline:** No device permissions. Offline calls defer to local cache inside `PreferencesService`.
+- **Mock:** In-memory `MockPreferencesService`.
 
-## 4. Planned Feature API Contracts (Placeholder)
+### 3.3 `QuickPhraseEndpoint` (Serverpod RPC — Planned)
+- **Kind:** Serverpod RPC (`samanvaya_server/lib/src/quick_phrases/quick_phrase_endpoint.dart`)
+- **Owner:** Member 1 | **Consumers:** Member 4 (`QuickPhraseService`)
+- **Auth:** `requireLogin => true`; strictly scoped to `session.authenticated?.authUserId`.
+- **Methods:**
+  ```dart
+  Future<List<QuickPhrase>> listMyPhrases(Session session, {String? category})
+  Future<QuickPhrase> createPhrase(Session session, QuickPhraseInput input)
+  Future<QuickPhrase> updatePhrase(Session session, int id, QuickPhraseInput input)
+  Future<void> deletePhrase(Session session, int id)
+  ```
+- **Input / Output models:**
+  - `QuickPhraseInput`: `label` (`1..60`), `phraseText` (`1..300`), `category` (`1..32`, default `'general'`), `locale` (BCP-47 max 16, default `'en'`), `sortOrder` (`>= 0`), `isFavorite` (`bool`).
+  - `QuickPhrase`: includes server-assigned `id`, `authUserId`, `createdAt`, `updatedAt`.
+- **Ordering:** `isFavorite DESC`, `sortOrder ASC`, `id ASC`.
+- **Validation / errors:** Enforces lengths, locale regex, `sortOrder >= 0`, proposed cap `100` phrases/user, and row ownership on update/delete (throws typed not-found/unauthorized/validation exception).
+- **Permissions / offline:** No device permissions. Offline/guest reads default starter phrases + local edits via `QuickPhraseService`.
+- **Mock:** `MockQuickPhraseService` seeded with starter English AAC phrases.
 
-No Samanvaya feature-specific endpoints have been defined yet.
+### 3.4 Shared `PreferencesService` & DI Contract (Local Dart Interface)
+- **Kind:** Local Dart interface (`samanvaya_flutter/lib/core/services/preferences_service.dart`)
+- **Owner:** Member 1 | **Consumers:** Member 4 (editor UI & theme), Member 2 (alert/TTS flags), Member 3 (caption/TTS flags)
+- **Proposed Dart interface:**
+  ```dart
+  abstract interface class PreferencesService {
+    ValueListenable<PreferencesState> get state;
+    Future<void> load();
+    Future<void> update(UserPreferencesDraft draft);
+    Future<void> resolveConflict({required bool keepLocal});
+    Future<void> resetToDefaults();
+    Future<void> syncWithServer();
+    bool wouldDisableAllAlerts(UserPreferencesDraft draft);
+  }
+  ```
+- **Models:** `UserPreferencesDraft` (immutable value object mirroring all editable fields), `PreferencesState` (`current`, `baseServerVersion?`, `isDirty`, `isSyncing`, `conflictServerCopy?`, `errorMessage?`).
+- **Validation / errors:** Clamps/validates locally before writing cache; preserves `isDirty = true` on network error; exposes `conflictServerCopy` without dropping local edits.
+- **Permissions / offline:** None. 100% offline-first (evaluating `shared_preferences`).
+- **Mock:** `MockPreferencesService` (in-memory, instant updates, simulated conflict toggle for tests).
+- **DI contract:** Member 1 constructs shared service instances (and mock vs. real flags) in `main.dart` bootstrap and passes them into Member 4's app shell via a clean `AppDependencies` container object (`lib/core/config/app_dependencies.dart`).
 
-### Member 2 Module Endpoints
-- _TBD_
+---
 
-### Member 3 Module Endpoints
-- _TBD_
+## 4. Common Feature State Convention
 
-### Member 4 Module Endpoints
-- _TBD_
+All local feature controllers expose four explicit states:
+- `loading` — initializing hardware, models, assets, or providers.
+- `success` — producing valid live or mocked output.
+- `error` — recoverable failure (permission denied, sensor error, network timeout) with retry action.
+- `unavailable` — unsupported platform/hardware/vocabulary item with accessible fallback.
+
+---
+
+## 5. Member 2 Contracts — Blind & Visual Assistance (`feature/member-2`)
+
+**Target folder:** `features/blind_assistance/` (current placeholder: `features/member_2/` — do not rename yet).
+
+**Entry screen:** `BlindAssistanceScreen` | **Route:** `/blind-assistance` | **Serverpod RPCs:** None required for MVP.
+
+### 5.1 `CameraService`
+- **Owner:** Member 2 | **Consumers:** Member 2 (`ObjectDetectionService`, `OcrService`) | **Kind:** Local Dart interface
+- **Interface:**
+  ```dart
+  abstract interface class CameraService {
+    ValueListenable<CameraStatus> get status;
+    Future<void> initialize();
+    Stream<CameraFrame> get frameStream;
+    Future<CameraFrame> captureSnapshot();
+    Future<void> dispose();
+  }
+  ```
+- **Models:** `CameraStatus` (`uninitialized`, `loading`, `ready`, `permissionDenied`, `unavailable`, `error`), `CameraFrame` (ephemeral in-memory bytes/metadata — never saved to disk or DB).
+- **Validation / errors:** Handles denied/permanently-denied permission and missing camera hardware gracefully.
+- **Permissions:** Camera (Member 1 adds platform manifest/plist entries).
+- **Offline:** 100% offline. **Mock:** `MockCameraService` producing synthetic frames. **Deps:** Platform camera plugin (pending Member 1 approval).
+
+### 5.2 `ObjectDetectionService`
+- **Owner:** Member 2 | **Consumers:** Member 2 | **Kind:** Local Dart interface (on-device AI)
+- **Interface:**
+  ```dart
+  abstract interface class ObjectDetectionService {
+    Future<void> initialize();
+    Future<DetectionResult> analyzeFrame(CameraFrame frame);
+    Future<void> dispose();
+  }
+  ```
+- **Models:** `DetectedItem` (`label: String`, `category: DetectedCategory` [object, person, obstacle], `confidence: double`, `relativePosition: RelativePosition` [left, center, right], `proximityHint: ProximityLevel` [near, medium, far, unknown]), `DetectionResult` (`items: List<DetectedItem>`, `timestamp: DateTime`, `isApproximate: bool`).
+- **Validation / errors:** Filters detections below confidence threshold (e.g., `0.45`); surfaces `unavailable` if on-device model cannot load.
+- **Permissions:** Uses `CameraService` frames. **Offline:** 100% offline. **Mock:** `MockObjectDetectionService` emitting sample chair/person detections.
+- **MVP note:** Approximate obstacle awareness & person detection only — no safety-critical navigation guarantees.
+
+### 5.3 `OcrService`
+- **Owner:** Member 2 | **Consumers:** Member 2 | **Kind:** Local Dart interface (on-device OCR)
+- **Interface:**
+  ```dart
+  abstract interface class OcrService {
+    Future<void> initialize();
+    Future<OcrResult> recognizeText(CameraFrame frame, {String? languageHint});
+    Future<void> dispose();
+  }
+  ```
+- **Models:** `OcrBlock` (`text: String`, `confidence: double?`), `OcrResult` (`fullText: String`, `blocks: List<OcrBlock>`, `timestamp: DateTime`).
+- **Validation / errors:** Trims blank text; returns empty `OcrResult` when no text is detected; catches OCR engine errors without crashing camera preview.
+- **Permissions:** Uses `CameraService`. **Offline:** On-device OCR preferred. **Mock:** `MockOcrService` returning sample signboard/document text.
+- **Privacy:** OCR captures remain ephemeral in memory; never persisted by default.
+
+### 5.4 `AnnouncementService` (TTS)
+- **Owner:** Member 2 | **Consumers:** Member 2 | **Kind:** Local Dart interface
+- **Interface:**
+  ```dart
+  abstract interface class AnnouncementService {
+    Future<void> speak(String text, {bool interrupt = false, String? locale});
+    Future<void> stop();
+  }
+  ```
+- **Models:** Input `String` + priority flag; respects `PreferencesService.audioAlertsEnabled` and `voiceLocale ?? preferredLanguage`.
+- **Validation / errors:** Ignores empty strings; throttles repeated identical announcements; degrades cleanly when TTS voice unavailable.
+- **Permissions:** None (audio output). **Offline:** Yes (using platform TTS voices). **Mock:** `MockAnnouncementService` recording spoken queue.
+- **Integration dep:** Coordinate shared TTS package choice with Member 1 & Member 3 (`CommunicationTtsService`).
+
+### 5.5 `ProximityAlertFeedbackService` & `HapticFeedbackInterface`
+- **Owner:** Member 2 | **Consumers:** Member 2 (Haptic interface optionally promoted to `core/` if shared) | **Kind:** Local Dart interface
+- **Interfaces:**
+  ```dart
+  abstract interface class HapticFeedbackService {
+    Future<void> trigger(HapticPattern pattern); // light, warning, urgent
+  }
+
+  abstract interface class ProximityAlertFeedbackService {
+    Future<void> notify(DetectedItem item); // combines TTS + haptic per PreferencesService
+  }
+  ```
+- **Validation / errors:** Respects `audioAlertsEnabled`, `hapticAlertsEnabled`, `visualAlertsEnabled`, and `sensoryFriendlyMode` (gentler cadence); no-op safely on devices without vibrator.
+- **Permissions:** Vibration permission on Android (Member 1 manages). **Offline:** 100% offline. **Mock:** `MockHapticFeedbackService` + `MockProximityAlertFeedbackService`.
+
+---
+
+## 6. Member 3 Contracts — Deaf & Sign Communication (`feature/member-3`)
+
+**Target ownership:** `features/sign_communication/`, `assets/avatar/`, `assets/sign_animations/` (current placeholder: `features/member_3/` — do not rename yet).
+
+**Entry screen:** `SignCommunicationScreen` | **Route:** `/sign-communication` | **Serverpod RPCs:** None required for MVP.
+
+**Exclusive ownership:** Member 3 exclusively owns the virtual 3D human avatar, sign animations, sign recognition, and text-to-sign implementation.
+
+### 6.1 `SpeechToTextService`
+- **Owner:** Member 3 | **Consumers:** Member 3 (live captions & optional speech-to-sign input) | **Kind:** Local Dart interface
+- **Interface:**
+  ```dart
+  abstract interface class SpeechToTextService {
+    ValueListenable<bool> get isListening;
+    Future<void> initialize({String? locale});
+    Stream<CaptionSegment> startListening({String? locale});
+    Future<void> stopListening();
+  }
+  ```
+- **Models:** `CaptionSegment` (`text: String`, `isFinal: bool`, `locale: String`, `timestamp: DateTime`).
+- **Validation / errors:** Handles mic permission denial, recognizer busy, and unsupported locale with `error`/`unavailable`.
+- **Permissions:** Microphone (Member 1 manages).
+- **Offline:** On-device STT where supported; surfaces clear offline status if platform engine needs network.
+- **Privacy:** Ephemeral memory only — **do not persist audio recordings or transcripts by default.**
+- **Mock:** `MockSpeechToTextService` streaming sample English caption segments.
+
+### 6.2 `CommunicationTtsService`
+- **Owner:** Member 3 | **Consumers:** Member 3 (sign-to-speech & typed communication output) | **Kind:** Local Dart interface
+- **Interface:**
+  ```dart
+  abstract interface class CommunicationTtsService {
+    Future<void> speak(String text, {String? locale});
+    Future<void> stop();
+  }
+  ```
+- **Validation / errors:** Skips blank strings; respects `voiceLocale ?? preferredLanguage`; handles missing TTS voice gracefully.
+- **Permissions:** None. **Offline:** Yes (platform TTS). **Mock:** `MockCommunicationTtsService`.
+- **Integration dep:** Shares underlying TTS plugin selected by Member 1 with Member 2.
+
+### 6.3 `SignRecognitionService`
+- **Owner:** Member 3 | **Consumers:** Member 3 | **Kind:** Local Dart interface (on-device gesture AI)
+- **Interface:**
+  ```dart
+  abstract interface class SignRecognitionService {
+    List<String> get supportedGestures;
+    Future<void> initialize();
+    Stream<SignRecognitionResult> startRecognition();
+    Future<void> stopRecognition();
+    Future<void> dispose();
+  }
+  ```
+- **Models:** `SignRecognitionResult` (`gloss: String`, `text: String`, `confidence: double`, `isSupported: bool`, `timestamp: DateTime`).
+- **Validation / errors:** Filters low-confidence predictions; marks unknown gestures `isSupported: false` rather than fabricating translations.
+- **Permissions:** Camera (Member 1 manages). **Offline:** 100% on-device target. **Mock:** `MockSignRecognitionService` emitting a small supported gesture sequence.
+- **Honest MVP scope:** Limited predefined gesture vocabulary only — **not** full sign-language recognition or grammar translation.
+
+### 6.4 `TextToSignService`
+- **Owner:** Member 3 | **Consumers:** Member 3 (optional read-only consumer: Member 4 AAC phrases if requested later) | **Kind:** Local Dart interface
+- **Interface:**
+  ```dart
+  abstract interface class TextToSignService {
+    List<String> get supportedVocabulary;
+    SignSequenceResult convert(String text, {String? locale});
+  }
+  ```
+- **Models:** `SignToken` (`gloss: String`, `assetPath: String?`, `durationMs: int`, `isSupported: bool`), `SignSequenceResult` (`sourceText: String`, `tokens: List<SignToken>`, `unsupportedWords: List<String>`).
+- **Validation / errors:** Trims/normalizes punctuation and case; unsupported words return `isSupported: false` with fallback metadata (never silently dropped).
+- **Permissions / offline:** None. 100% offline bundled dictionary lookup. **Mock:** `MockTextToSignService` with starter English vocabulary.
+
+### 6.5 `SignAvatarService` & `SignAvatarViewContract`
+- **Owner:** Member 3 (exclusive) | **Consumers:** Member 3 (and any approved future caller via public contract only) | **Kind:** Local Dart interface & widget contract
+- **Interface:**
+  ```dart
+  abstract interface class SignAvatarService {
+    List<String> get supportedVocabulary;
+    ValueListenable<SignAvatarPlaybackState> get playbackState;
+    Future<void> preloadAssets();
+    Future<void> playSequence(List<SignToken> tokens);
+    Future<void> pause();
+    Future<void> resume();
+    Future<void> stop();
+    Future<void> dispose();
+  }
+  ```
+- **Widget contract (`SignAvatarViewContract`):** Embeddable widget accepting `SignAvatarService`, `reduceMotion`, `highContrast`, and optional `onUnsupportedToken` callback; renders 3D avatar playback from `assets/avatar/` & `assets/sign_animations/` OR an accessible text/gloss fallback card when a token is unsupported or WebGL/3D is unavailable.
+- **Models:** `SignAvatarPlaybackState` (`status`: `idle`, `loading`, `playing`, `paused`, `completed`, `unsupportedFallback`, `error`; `activeToken: SignToken?`; `progress: double`).
+- **Validation / errors:** Gracefully skips/falls back on missing animation files; respects `reduceMotion` and `sensoryFriendlyMode`.
+- **Permissions / offline:** None. 100% offline with bundled assets. **Mock:** `MockSignAvatarService` simulating playback timeline and unsupported-sign fallback.
+
+### 6.6 Pending Scope Confirmation: Environmental Sound Recognition
+- **Status:** **PENDING SCOPE CONFIRMATION** (removed from active Member 3 commitments).
+- Previous Stage 4.3 docs placed environmental sound recognition (alarms, horns, doorbells) under Member 3, but it is **not explicitly assigned** in the official Stage 4.4 hybrid work division. Do not implement or add dependencies for it until the team explicitly confirms whether it is assigned to an owner or deferred post-MVP.
+
+---
+
+## 7. Member 4 Contracts — Environmental & Accessibility (`feature/member-4`)
+
+**Target ownership:** `features/environmental/`, `features/accessibility/`, `navigation/`, shared app UI & theme (current placeholder: `features/member_4/` — do not rename yet).
+
+**Entry screens & routes:**
+- `EnvironmentalScreen` | `/environmental`
+- `AccessibilityHomeScreen` | `/accessibility`
+- `AccessibilityProfileScreen` | `/accessibility/preferences`
+- `QuickPhrasesBoardScreen` | `/accessibility/aac`
+- `VisualScheduleScreen` | `/accessibility/schedules`
+
+### 7.1 `LocationService`
+- **Owner:** Member 4 | **Consumers:** Member 4 (`WeatherService`, `EnvironmentalAlertService`) | **Kind:** Local Dart interface
+- **Interface:**
+  ```dart
+  abstract interface class LocationService {
+    Future<LocationSnapshot?> getCurrentLocation();
+    Future<LocationPermissionState> checkPermission();
+  }
+  ```
+- **Models:** `LocationSnapshot` (`latitude: double`, `longitude: double`, `accuracyMeters: double?`, `capturedAt: DateTime`), `LocationPermissionState` (`granted`, `denied`, `deniedForever`, `serviceDisabled`, `unavailable`).
+- **Validation / errors:** Handles disabled GPS, timeout, and denied permission without blocking other tabs.
+- **Permissions:** Foreground location only (Member 1 manages). **Offline:** Returns last ephemeral in-memory reading or `null` — **do not persist precise location history by default.**
+- **Mock:** `MockLocationService` returning configurable sample coordinates.
+
+### 7.2 `WeatherService`
+- **Owner:** Member 4 | **Consumers:** Member 4 (`EnvironmentalScreen`, `EnvironmentalAlertService`) | **Kind:** External Provider API adapter (behind local Dart interface)
+- **Interface:**
+  ```dart
+  abstract interface class WeatherService {
+    Future<WeatherReport> fetchWeather(LocationSnapshot location);
+  }
+  ```
+- **Models:** `WeatherReport` (`temperatureC: double`, `conditionCode: String`, `summary: String`, `humidityPercent: int?`, `windSpeedKph: double?`, `observedAt: DateTime`, `isStale: bool`).
+- **Validation / errors:** Enforces request timeout (e.g., 8s), validates numeric ranges, falls back to last short-lived in-memory report marked `isStale: true`, or returns `error`/`unavailable`.
+- **Secrets rule:** Never commit API keys to Git; use an unauthenticated public endpoint for MVP (e.g., evaluated by Member 1) or runtime `--dart-define`.
+- **Permissions / offline:** Uses `LocationSnapshot`; shows clear offline fallback. **Mock:** `MockWeatherService` returning sample conditions & extreme-weather test states.
+
+### 7.3 `EnvironmentalAlertService`
+- **Owner:** Member 4 | **Consumers:** Member 4 | **Kind:** Local Dart interface
+- **Interface:**
+  ```dart
+  abstract interface class EnvironmentalAlertService {
+    List<EnvironmentalAlert> evaluate(WeatherReport report, {MotionSnapshot? motion});
+  }
+  ```
+- **Models:** `EnvironmentalAlert` (`id: String`, `severity` [info, advisory, warning], `title: String`, `message: String`, `timestamp: DateTime`).
+- **Validation / errors:** Deterministic threshold rules (e.g., extreme heat, heavy rain/storm advisories); respects `PreferencesService` alert toggles and `sensoryFriendlyMode`.
+- **Permissions / offline:** Pure computation on cached/mock reports (100% offline-safe). **Mock:** Supplied via `MockWeatherService` advisory scenarios.
+
+### 7.4 `MotionSensorService` *(Optional — If Useful)*
+- **Owner:** Member 4 | **Consumers:** Member 4 | **Kind:** Local Dart interface
+- **Interface:**
+  ```dart
+  abstract interface class MotionSensorService {
+    Future<bool> isAvailable();
+    Stream<MotionSnapshot> watchMotion();
+  }
+  ```
+- **Models:** `MotionSnapshot` (`accelMagnitude: double`, `isMoving: bool`, `timestamp: DateTime`).
+- **Permissions / offline:** Platform motion sensor check; gracefully returns `unavailable` on web/emulators without sensors. **Mock:** `MockMotionSensorService`.
+
+### 7.5 `AccessibilityProfileService`
+- **Owner:** Member 4 | **Consumers:** Member 4 (profile & preferences screens) | **Kind:** Local Dart facade over Member 1's Serverpod Auth Core + `PreferencesService`
+- **Interface:**
+  ```dart
+  abstract interface class AccessibilityProfileService {
+    Future<UserDisplayProfile> getProfile();
+    Future<bool> canEditProfile();
+  }
+  ```
+- **Models:** `UserDisplayProfile` (`displayName: String`, `email: String?`, `isGuest: bool`, `avatarUrl: String?`).
+- **Behavior:** Reads `client.modules.serverpod_auth_core.userProfileInfo.get()` when signed in; returns `"Guest"` when signed out/offline. Pairs directly with Member 1's `PreferencesService` for editable settings.
+- **Mock:** `MockAccessibilityProfileService`.
+
+### 7.6 `PreferencesService` Consumption
+- **Owner:** Member 1 (contract & impl) | **Consumer:** Member 4 (screens, theme builder, `SensoryModeService`)
+- Member 4 binds the shared theme (`highContrast`, `textScale`, `reduceMotion`, `sensoryFriendlyMode`, `simplifiedLayout`) and preference editor UI strictly to `PreferencesService` — showing a confirmation warning before disabling all three alert channels.
+
+### 7.7 `QuickPhraseService` (AAC Communication Board)
+- **Owner:** Member 4 (local interface & UI) | **Backend owner:** Member 1 (`QuickPhraseEndpoint`) | **Kind:** Local Dart interface wrapping Serverpod RPC when signed in
+- **Interface:**
+  ```dart
+  abstract interface class QuickPhraseService {
+    ValueListenable<List<QuickPhraseItem>> get phrases;
+    Future<void> load({String? category});
+    Future<QuickPhraseItem> add(QuickPhraseDraft draft);
+    Future<QuickPhraseItem> update(int id, QuickPhraseDraft draft);
+    Future<void> remove(int id);
+  }
+  ```
+- **Models:** `QuickPhraseItem` (`id: int`, `label`, `phraseText`, `category`, `locale`, `sortOrder`, `isFavorite`, `isSynced: bool`), `QuickPhraseDraft`.
+- **Validation / errors:** Mirrors server rules (`label` 1–60 chars, `phraseText` 1–300 chars, cap `100` phrases); handles offline edits gracefully and reports sync failures without losing data.
+- **Offline / guest:** Loads built-in English starter phrases locally; persists guest phrases on-device.
+- **Mock:** `MockQuickPhraseService` with pre-populated AAC phrases.
+
+### 7.8 `VisualScheduleService` (Local-First)
+- **Owner:** Member 4 | **Consumers:** Member 4 | **Kind:** Local Dart interface (local-first — **no Serverpod table in MVP**)
+- **Interface:**
+  ```dart
+  abstract interface class VisualScheduleService {
+    ValueListenable<List<ScheduleEntry>> get entries;
+    Future<void> load();
+    Future<void> save(ScheduleEntry entry);
+    Future<void> toggleCompleted(String id);
+    Future<void> remove(String id);
+  }
+  ```
+- **Models:** `ScheduleEntry` (`id: String`, `title: String`, `timeLabel: String`, `iconKey: String`, `notes: String?`, `isCompleted: bool`, `sortOrder: int`).
+- **Validation / errors:** Non-empty title (max 80 chars); handles corrupt local cache by resetting safely to empty/starter sample.
+- **Permissions / offline:** 100% local-first offline. **Mock:** `MockVisualScheduleService` with starter daily routine items.
+
+### 7.9 `SensoryModeService`
+- **Owner:** Member 4 | **Consumers:** Member 4 (shared app shell, theme, and optional read by Members 2 & 3) | **Kind:** Local Dart interface backed by `PreferencesService`
+- **Interface:**
+  ```dart
+  abstract interface class SensoryModeService {
+    ValueListenable<SensoryProfile> get activeProfile;
+    Future<void> setSensoryFriendlyMode(bool enabled);
+    Future<void> setSimplifiedLayout(bool enabled);
+    Future<void> setReduceMotion(bool enabled);
+    Future<void> setHighContrast(bool enabled);
+  }
+  ```
+- **Models:** `SensoryProfile` (`sensoryFriendlyMode`, `simplifiedLayout`, `reduceMotion`, `highContrast`, `textScale`).
+- **Validation / errors:** Delegates persistence & conflict handling to `PreferencesService`.
+- **Permissions / offline:** None. 100% offline-safe. **Mock:** Backed by `MockPreferencesService`.
+
+## 8. Integration Dependency Summary
+
+| Service | Depends On |
+| --- | --- |
+| `PreferencesService` | `UserPreferencesEndpoint` (when online/signed in) + local cache (`shared_preferences` evaluated) |
+| `QuickPhraseService` | `QuickPhraseEndpoint` (when online/signed in) + local cache |
+| `AccessibilityProfileService` | Built-in `serverpod_auth_core.userProfileInfo` + `PreferencesService` |
+| `SensoryModeService` | `PreferencesService` |
+| `ObjectDetectionService`, `OcrService` | `CameraService` |
+| `ProximityAlertFeedbackService` | `AnnouncementService`, `HapticFeedbackService`, `PreferencesService` |
+| `SignAvatarService` | Bundled `assets/avatar/` & `assets/sign_animations/` + `PreferencesService` (`reduceMotion`, `sensoryFriendlyMode`) |
+| `WeatherService`, `EnvironmentalAlertService` | `LocationService`, optional `MotionSensorService`, `PreferencesService` |

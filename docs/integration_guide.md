@@ -1,10 +1,10 @@
 # Integration Guide — Samanvaya
 
-This guide explains how team members integrate Flutter feature modules with the Serverpod `4.2.0` backend and the generated `samanvaya_client` package without breaking shared code.
+This guide describes how all four team members integrate Flutter modules, shared services, mock implementations, and Serverpod `4.2.0` backend code without merge conflicts.
 
-## 1. Calling Serverpod from Flutter
+## 1. Calling Serverpod & Separating Service Types
 
-The Serverpod client is initialized once in `samanvaya_flutter/lib/client.dart`:
+The Serverpod client is initialized once in `samanvaya_flutter/lib/client.dart` (owned by **Member 1**):
 
 ```dart
 late final Client client;
@@ -17,70 +17,70 @@ Future<void> initializeClient() async {
 }
 ```
 
-### Recommended Usage in Feature Modules
+Rules:
+1. **Serverpod RPC calls** live only inside Member 1's shared service implementations (`lib/core/services/`), called through abstract interfaces (`PreferencesService`, `QuickPhraseService`, `AccessibilityProfileService`).
+2. **Local AI, sensor & media services** (camera, detection, OCR, STT, TTS, haptics, 3D avatar, GPS, motion) stay behind local Dart interfaces — never add unnecessary Serverpod RPCs for on-device operations.
+3. **External provider APIs** (weather API for Member 4) sit behind a typed adapter interface with timeout, stale-cache fallback, and zero committed API keys.
+4. **Never** manually edit generated files (`samanvaya_client/lib/src/protocol/`, `samanvaya_server/lib/src/generated/`, `samanvaya_server/test/integration/test_tools/`).
 
-1. Import the app client and (when referencing generated model types) `samanvaya_client`:
-   ```dart
-   import 'package:samanvaya/client.dart';
-   import 'package:samanvaya_client/samanvaya_client.dart';
-   ```
-2. Keep RPC calls inside your feature's `services/` layer rather than scattering direct calls inside deep UI widgets:
-   ```dart
-   // Example using the existing starter endpoint:
-   final Greeting response = await client.greeting.hello('Samanvaya');
-   ```
-3. **Never** edit generated files in:
-   - `samanvaya_client/lib/src/protocol/`
-   - `samanvaya_server/lib/src/generated/`
-   - `samanvaya_server/test/integration/test_tools/`
+## 2. Clean Bootstrap vs. App Shell Split
 
-## 2. Keeping `samanvaya_client` in Sync
+- **Member 1** owns `main.dart` bootstrap: initializes `client`, builds `AppDependencies` (real or mock services), and launches Member 4's root app shell widget.
+- **Member 4** owns `lib/navigation/` (main navigation, app shell, tabs/drawer) and `lib/app/theme/` (shared accessibility & sensory-friendly theme).
+- Neither edits the other's files without coordination — this avoids the #1 merge conflict in Flutter hackathon repos!
 
-When you add or modify an endpoint or `.spy.yaml` model in `samanvaya_server`:
+## 3. Developing Independently with Mocks (No DB or Cloud Required)
 
-1. Keep **Serverpod App Studio** (or the Serverpod runner) running — it regenerates client/server code automatically on save.
-2. If no runner/MCP is active, regenerate manually:
+Every feature integrates via abstract interfaces and works immediately with mocks:
+- `MockPreferencesService` & `MockQuickPhraseService` & `MockAccessibilityProfileService` (Member 1)
+- `MockCameraService`, `MockObjectDetectionService`, `MockOcrService`, `MockAnnouncementService`, `MockHapticFeedbackService` (Member 2)
+- `MockSpeechToTextService`, `MockCommunicationTtsService`, `MockSignRecognitionService`, `MockTextToSignService`, `MockSignAvatarService` (Member 3)
+- `MockLocationService`, `MockWeatherService`, `MockMotionSensorService`, `MockVisualScheduleService` (Member 4)
+
+Database migrations and Serverpod Cloud deployment are **not** required before Checkpoint 1 parallel feature development begins.
+
+## 4. `UserPreferences` Optimistic Concurrency Sync
+
+- UI & local alert engines always read cached local preferences immediately (offline-first).
+- Local cache tracks `preferences`, `baseServerVersion`, and `isDirty`.
+- On sign-in / reconnect:
+  - No server row -> insert with `expectedVersion: null` (`version = 1`).
+  - Clean local (`isDirty == false`) -> adopt server row.
+  - Dirty local + matching `baseServerVersion` -> update & increment `version`.
+  - Version conflict -> **preserve unsynced local edits** and prompt the user with both local and server snapshots.
+- Warn users before disabling all three alert channels simultaneously.
+
+## 5. Branch & Pull Request Workflow
+
+```mermaid
+flowchart LR
+  M2["feature/member-2"] -->|"PR after sync"| INT["integration"]
+  M3["feature/member-3"] -->|"PR after sync"| INT
+  M4["feature/member-4"] -->|"PR after sync"| INT
+  INT -->|"Tested builds only"| MAIN["main"]
+```
+
+1. Sync with `origin/integration` before opening a PR:
    ```sh
-   cd samanvaya_server
-   serverpod generate
+   git fetch origin
+   git merge origin/integration
    ```
-3. If your `.spy.yaml` change adds/alters a database `table:`, create and apply a migration via **Serverpod App Studio** (Server menu) or Serverpod MCP (`create_migration`, `apply_migrations`).
-4. Commit the updated `samanvaya_server`, `samanvaya_client`, and migration files together so teammates stay in sync.
+2. Keep commits small, focused, and inside your owned paths.
+3. Never force-push `main`, `integration`, or teammates' branches.
+4. Do not commit `.env`, `passwords.yaml`, raw media, transcripts, or unapproved dependency changes.
+5. Member 1 reviews and merges PRs into `integration`, and merges only tested `integration` builds into `main`.
 
-## 3. Integrating an Independent Feature Module
+## 6. Local Preview & Validation Checklist
 
-- Build all feature-specific screens, widgets, controllers, and API wrappers inside your own folder (`samanvaya_flutter/lib/features/member_X/`).
-- Avoid direct imports from another member's feature folder.
-- When ready to expose your feature to the app shell:
-  1. Export only the public entry screen/API from your module.
-  2. Coordinate changes to `lib/app/routes/`, `lib/app/theme/`, `lib/main.dart`, or `lib/driver.dart` with the project lead.
-  3. Move genuinely reusable UI widgets, models, or extensions into `lib/shared/`.
-  4. Move app-wide config, constants, services, or utils into `lib/core/`.
-
-## 4. Local Running & Preview (Serverpod App Studio)
-
-- Open the project root in **Serverpod App Studio** to run the Serverpod server, embedded PostgreSQL database, and Flutter live preview together.
-- Do not launch separate `flutter run` or `serverpod start` processes alongside Serverpod App Studio unless explicitly needed.
-- Use **Hot Restart** in Serverpod App Studio if a preview appears stale after structural changes.
-
-## 5. Pre-Merge Validation Checklist
-
-Run from the workspace root before committing or opening a pull request:
-
-```sh
-dart pub get
-dart analyze
-dart format --output=none --set-exit-if-changed .
-```
-
-Run server integration tests from `samanvaya_server/`:
-
-```sh
-cd samanvaya_server
-dart test
-```
-
-Ensure:
-- No edits to `config/passwords.yaml` or other gitignored secrets.
-- No unrelated formatting diffs or unapproved dependency additions.
-- Documentation in `docs/` (`api_contracts.md`, `database_schema.md`, `database_contracts.md`) is updated alongside backend contract changes.
+- Use **Serverpod App Studio** to preview the app and inspect logs.
+- Run before opening a PR:
+  ```sh
+  dart pub get
+  dart analyze
+  dart format --output=none --set-exit-if-changed .
+  ```
+- Run server tests when backend files change:
+  ```sh
+  cd samanvaya_server
+  dart test
+  ```
