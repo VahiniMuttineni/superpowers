@@ -112,6 +112,34 @@ Shared native plugins installed by Member 1 (`samanvaya_flutter/pubspec.yaml`):
 - Stop/cancel active speech when switching feature screens (`stop()` in `dispose()`).
 - Use `interrupt: true` only for urgent obstacle/proximity alerts; honor `PreferencesService.audioAlertsEnabled` and `voiceLocale ?? preferredLanguage` (default `'en'`).
 
+### 3D Sign-Language Avatar Rendering, Security & Licensing (Stage 5.3.2 — Member 3)
+
+Shared packages installed (`samanvaya_flutter/pubspec.yaml`):
+- `web: 1.1.1` (direct `>=1.1.0 <1.1.2`, BSD-3-Clause; previously transitive at `1.1.2`; `sdk: ^3.4.0`)
+- `webview_flutter: 4.13.1` (direct `>=4.10.0 <4.14.0`, BSD-3-Clause; `sdk: ^3.8.0`, `flutter: >=3.32.0`; endorsed Android `4.14.1`, platform interface `2.15.1`, WKWebView `3.27.2` on local Flutter `3.50.3` — CI Flutter `3.44.4` resolves a `3.26.x`/earlier `webview_flutter_wkwebview` when running `flutter pub get`)
+
+**Platform-specific rendering strategy (conditional imports):**
+- **Web (Flutter Web / Serverpod App Studio):** `webview_flutter` does **not** support Web. Render Three.js inside an `HtmlElementView` communicating via typed `package:web` JS interop (`postMessage` / event listener).
+- **Android / iOS / macOS:** Render bundled local HTML + Three.js inside `webview_flutter` using a dedicated `JavaScriptChannel` bridge (`playToken`, `pause`, `resume`, `stop`, `setReducedMotion`, `onStateChanged`).
+- **Linux / Windows / WebGL unavailable:** Render an accessible `unsupportedFallback` view showing clear text, sign gloss badge, and playback progress (never crash).
+
+**Offline & asset loading rules:**
+- **Bundle locally for offline reliability** — do **not** depend on external CDNs (e.g., `unpkg`, `jsdelivr`) for Three.js or avatar models at runtime.
+- `assets/avatar/` and `assets/sign_animations/` currently contain only `.gitkeep` and are **intentionally not declared in `pubspec.yaml` yet**. Add declarations only once real licensed files exist.
+- On mobile, load local HTML/GLB/animation assets safely via `loadFlutterAsset(...)` (or an in-app loopback/local bundle compatible with WebView CORS rules for ES modules & `.glb` binary fetches — test on physical Android/iOS devices).
+
+**Security restrictions:**
+- Disable arbitrary external navigation (`NavigationDelegate` blocks non-local `http:`/`https:` navigation).
+- Validate all Dart↔JS bridge payloads with strict allowlisted commands and schema checks — never pass raw user text to `eval(...)` or unescaped HTML.
+- Keep `window.postMessage` listeners scoped to expected origins/message types on Web.
+- Restrict WebView JavaScript to `JavaScriptMode.unrestricted` **only** for the bundled local avatar page (never for arbitrary user/remote URLs).
+
+**Separate licensing verification (required before committing assets):**
+- **`web` & `webview_flutter`:** BSD-3-Clause (verified).
+- **Three.js:** MIT License (include copyright + license notice when bundled locally).
+- **3D Avatar model(s) (GLB/GLTF/VRM):** **Pending Member 3 verification** — confirm redistribution, modification, and attribution terms (e.g., CC-BY vs. restricted commercial/hackathon terms).
+- **ISL animation clips:** **Pending Member 3 verification** — confirm authorship/source license and attribution; never claim complete ISL grammar or open-ended vocabulary coverage.
+
 ### Supported Platforms Matrix
 
 | Capability | Android (`26+`) | iOS (`15.0+`) | Web | Desktop (macOS/Win/Linux) |

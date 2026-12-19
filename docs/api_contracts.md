@@ -293,7 +293,8 @@ All local feature controllers expose four explicit states:
 - **Widget contract (`SignAvatarViewContract`):** Embeddable widget accepting `SignAvatarService`, `reduceMotion`, `highContrast`, and optional `onUnsupportedToken` callback; renders 3D avatar playback from `assets/avatar/` & `assets/sign_animations/` OR an accessible text/gloss fallback card when a token is unsupported or WebGL/3D is unavailable.
 - **Models:** `SignAvatarPlaybackState` (`status`: `idle`, `loading`, `playing`, `paused`, `completed`, `unsupportedFallback`, `error`; `activeToken: SignToken?`; `progress: double`).
 - **Validation / errors:** Gracefully skips/falls back on missing animation files; respects `reduceMotion` and `sensoryFriendlyMode`.
-- **Permissions / offline:** None. 100% offline with bundled assets. **Mock:** `MockSignAvatarService` simulating playback timeline and unsupported-sign fallback.
+- **Permissions / offline:** None. 100% offline with bundled assets (`assets/avatar/` and `assets/sign_animations/` pending real licensed files; not declared in `pubspec.yaml` yet). **Mock:** `MockSignAvatarService` simulating playback timeline and unsupported-sign fallback.
+- **Installed packages (Stage 5.3.2):** `web: 1.1.1` (direct `>=1.1.0 <1.1.2`, Web `HtmlElementView`/JS bridge) and `webview_flutter: 4.13.1` (direct `>=4.10.0 <4.14.0`, Android/iOS/macOS WebView bridge). Note: `pubspec.lock` currently resolves transitive `webview_flutter_wkwebview: 3.27.2` (`sdk: ^3.13.0`, `flutter: >=3.47.0`) on local Flutter `3.50.3`. See [docs/integration_guide.md](./integration_guide.md) for security, offline bundling, fallback, and separate licensing rules (Three.js MIT; avatar models & ISL animations pending verification).
 
 ### 6.6 Pending Scope Confirmation: Environmental Sound Recognition
 - **Status:** **PENDING SCOPE CONFIRMATION** (removed from active Member 3 commitments).
