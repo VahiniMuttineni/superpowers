@@ -44,8 +44,13 @@ class StatusBanner extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'DEMO MODE — Simulated camera, detections & OCR '
-                      '(real camera/ML plugins pending Member 1 approval)',
+                      state.isHybridMode
+                          ? 'HYBRID MODE — '
+                                '${state.isCameraSimulated ? 'Simulated camera' : 'Live camera'} & '
+                                '${state.isAudioSimulated ? 'Simulated audio' : 'Live TTS audio'} · '
+                                'Simulated OCR/detections (native ML runs on Android/iOS)'
+                          : 'DEMO MODE — Simulated camera, detections & OCR '
+                                '(real camera/ML plugins pending native device)',
                       style: textTheme.labelLarge?.copyWith(
                         color: scheme.onTertiaryContainer,
                         fontWeight: FontWeight.w700,
@@ -96,17 +101,6 @@ class StatusBanner extends StatelessWidget {
               state.statusMessage!,
               style: textTheme.bodyMedium?.copyWith(
                 color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-          if (state.loadState == FeatureLoadState.error && onRetry != null) ...[
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Retry Camera'),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(double.infinity, 48),
               ),
             ),
           ],

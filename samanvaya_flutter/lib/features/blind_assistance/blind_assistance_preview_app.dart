@@ -1,4 +1,8 @@
 // Standalone feature-local preview entry point for Chrome / demo verification.
+// Uses **real Chrome webcam** (`camera_web`) + **real Web SpeechSynthesis TTS**
+// (`flutter_tts`), while transparently keeping OCR & object detection on labeled
+// simulated mocks (native-only ML Kit / TFLite run on Android/iOS).
+//
 // Run without modifying `lib/main.dart`:
 //   flutter run -d chrome -t lib/features/blind_assistance/blind_assistance_preview_app.dart
 //
@@ -6,9 +10,11 @@
 import 'package:flutter/material.dart';
 import 'package:samanvaya/core/services/mock_preferences_service.dart';
 
+import 'providers/blind_assistance_controller.dart';
 import 'screens/blind_assistance_screen.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const BlindAssistancePreviewApp());
 }
 
@@ -22,15 +28,35 @@ class BlindAssistancePreviewApp extends StatefulWidget {
 
 class _BlindAssistancePreviewAppState extends State<BlindAssistancePreviewApp> {
   final MockPreferencesService _preferences = MockPreferencesService();
+  late BlindAssistanceController _controller;
+  bool _useLiveCameraAndAudio = true;
 
   @override
   void initState() {
     super.initState();
     _preferences.load();
+    _controller = _buildController();
+  }
+
+  BlindAssistanceController _buildController() {
+    return _useLiveCameraAndAudio
+        ? BlindAssistanceController.webHybrid(preferencesService: _preferences)
+        : BlindAssistanceController.mock(preferencesService: _preferences);
+  }
+
+  void _toggleSourceMode(bool useLive) {
+    if (_useLiveCameraAndAudio == useLive) return;
+    final previous = _controller;
+    setState(() {
+      _useLiveCameraAndAudio = useLive;
+      _controller = _buildController();
+    });
+    previous.dispose();
   }
 
   @override
   void dispose() {
+    _controller.dispose();
     _preferences.dispose();
     super.dispose();
   }
@@ -63,14 +89,19 @@ class _BlindAssistancePreviewAppState extends State<BlindAssistancePreviewApp> {
           },
           home: Stack(
             children: [
-              BlindAssistanceScreen(preferencesService: _preferences),
+              BlindAssistanceScreen(
+                key: ValueKey(_useLiveCameraAndAudio),
+                controller: _controller,
+                preferencesService: _preferences,
+              ),
               Positioned(
                 right: 12,
                 bottom: 12,
                 child: SafeArea(
                   child: FloatingActionButton.small(
                     heroTag: 'preview_prefs',
-                    tooltip: 'Toggle demo high-contrast / sensory settings',
+                    tooltip:
+                        'Toggle camera source & demo accessibility settings',
                     onPressed: () => _openQuickPrefs(context),
                     child: const Icon(Icons.accessibility_new_rounded),
                   ),
@@ -97,11 +128,23 @@ class _BlindAssistancePreviewAppState extends State<BlindAssistancePreviewApp> {
                 padding: const EdgeInsets.all(16),
                 children: [
                   Text(
-                    'Demo Preferences (MockPreferencesService)',
+                    'Preview Controls',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+                  SwitchListTile(
+                    title: const Text('Live Chrome Webcam & TTS'),
+                    subtitle: const Text(
+                      'Off = full demo mock fallback (no webcam needed)',
+                    ),
+                    value: _useLiveCameraAndAudio,
+                    onChanged: (v) {
+                      Navigator.of(sheetContext).pop();
+                      _toggleSourceMode(v);
+                    },
+                  ),
+                  const Divider(),
                   SwitchListTile(
                     title: const Text('Audio Alerts (TTS)'),
                     value: p.audioAlertsEnabled,

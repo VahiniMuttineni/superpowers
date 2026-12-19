@@ -1,12 +1,17 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/widgets.dart';
 import 'package:samanvaya/core/services/preferences_service.dart';
 
 import '../models/blind_assistance_models.dart';
 import '../services/announcement_service.dart';
 import '../services/camera_service.dart';
 import '../services/haptic_feedback_service.dart';
+import '../services/native_announcement_service.dart';
+import '../services/native_camera_service.dart';
+import '../services/native_object_detection_service.dart';
+import '../services/native_ocr_service.dart';
 import '../services/object_detection_service.dart';
 import '../services/ocr_service.dart';
 import '../services/proximity_alert_feedback_service.dart';
@@ -49,6 +54,81 @@ class BlindAssistanceController extends ChangeNotifier {
     );
   }
 
+  /// Creates a native Android/iOS controller wiring real camera, TTS, ML Kit
+  /// OCR, TFLite object detection, and built-in Flutter haptics.
+  factory BlindAssistanceController.native({
+    PreferencesService? preferencesService,
+  }) {
+    final camera = NativeCameraService();
+    final announcements = NativeAnnouncementService();
+    const haptics = FlutterHapticFeedbackService();
+    return BlindAssistanceController(
+      cameraService: camera,
+      objectDetectionService: NativeObjectDetectionService(),
+      ocrService: NativeOcrService(),
+      announcementService: announcements,
+      hapticFeedbackService: haptics,
+      proximityAlertFeedbackService: DefaultProximityAlertFeedbackService(
+        announcementService: announcements,
+        hapticFeedbackService: haptics,
+        preferencesService: preferencesService,
+      ),
+      preferencesService: preferencesService,
+      ownsServices: true,
+    );
+  }
+
+  /// Creates a hybrid web/Chrome preview controller using **real camera**
+  /// (`camera_web`) and **real TTS** (`flutter_tts`), while honestly keeping
+  /// OCR and object detection on labeled simulated mocks (native-only ML).
+  factory BlindAssistanceController.webHybrid({
+    PreferencesService? preferencesService,
+  }) {
+    final camera = NativeCameraService();
+    final announcements = NativeAnnouncementService();
+    const haptics = FlutterHapticFeedbackService();
+    return BlindAssistanceController(
+      cameraService: camera,
+      objectDetectionService: MockObjectDetectionService(),
+      ocrService: MockOcrService(),
+      announcementService: announcements,
+      hapticFeedbackService: haptics,
+      proximityAlertFeedbackService: DefaultProximityAlertFeedbackService(
+        announcementService: announcements,
+        hapticFeedbackService: haptics,
+        preferencesService: preferencesService,
+      ),
+      preferencesService: preferencesService,
+      ownsServices: true,
+    );
+  }
+
+  /// Exposes a live platform camera preview widget when backed by a real camera.
+  Widget? get cameraPreviewWidget {
+    final service = cameraService;
+    if (service is CameraPreviewProvider) {
+      return (service as CameraPreviewProvider).buildPreviewWidget();
+    }
+    return null;
+  }
+
+  /// Coordinates camera hardware lifecycle with app foreground/background state.
+  Future<void> handleAppLifecycleState(AppLifecycleState lifecycleState) async {
+    final service = cameraService;
+    if (service is! NativeCameraService) return;
+    // On web/Chrome, losing window focus (permission dialog, DevTools, alt-tab)
+    // fires `inactive`/`hidden` and must NOT dispose the active webcam stream.
+    if (kIsWeb) return;
+    if (lifecycleState == AppLifecycleState.inactive ||
+        lifecycleState == AppLifecycleState.paused) {
+      await stopSpeech();
+      _update(_state.copyWith(isScanning: false));
+      await service.pause();
+    } else if (lifecycleState == AppLifecycleState.resumed && !_isDisposed) {
+      await initialize();
+    }
+  }
+
   final CameraService cameraService;
   final ObjectDetectionService objectDetectionService;
   final OcrService ocrService;
@@ -83,6 +163,10 @@ class BlindAssistanceController extends ChangeNotifier {
       _state.copyWith(
         loadState: FeatureLoadState.loading,
         isDemoMode: _isDemo,
+        isCameraSimulated: cameraService.isSimulated,
+        isAudioSimulated: announcementService.isSimulated,
+        isDetectionSimulated: objectDetectionService.isSimulated,
+        isOcrSimulated: ocrService.isSimulated,
         clearErrorMessage: true,
         clearUnavailableReason: true,
         statusMessage: 'Initializing camera and assistive services…',
@@ -119,12 +203,17 @@ class BlindAssistanceController extends ChangeNotifier {
         return;
       }
       if (camStatus == CameraStatus.error) {
+        final details = cameraService is NativeCameraService
+            ? (cameraService as NativeCameraService).lastError
+            : null;
         _update(
           _state.copyWith(
             loadState: FeatureLoadState.error,
             cameraStatus: camStatus,
             isScanning: false,
-            errorMessage: 'Camera failed to start. Please tap Retry.',
+            errorMessage: details == null || details.isEmpty
+                ? 'Camera failed to start. Please tap Retry.'
+                : 'Camera failed to start ($details). Please tap Retry or switch to Demo Camera.',
             clearStatusMessage: true,
           ),
         );
@@ -164,10 +253,12 @@ class BlindAssistanceController extends ChangeNotifier {
           loadState: FeatureLoadState.success,
           cameraStatus: camStatus,
           isDemoMode: _isDemo,
+          isCameraSimulated: cameraService.isSimulated,
+          isAudioSimulated: announcementService.isSimulated,
+          isDetectionSimulated: objectDetectionService.isSimulated,
+          isOcrSimulated: ocrService.isSimulated,
           unavailableReason: unavailableNote,
-          statusMessage: _isDemo
-              ? 'Demo preview ready (simulated camera, detections & OCR).'
-              : 'Live assistance ready.',
+          statusMessage: _readyStatusMessage(),
           clearErrorMessage: true,
         ),
       );
@@ -515,11 +606,23 @@ class BlindAssistanceController extends ChangeNotifier {
     notifyListeners();
   }
 
+  String _readyStatusMessage() {
+    if (!cameraService.isSimulated &&
+        (objectDetectionService.isSimulated || ocrService.isSimulated)) {
+      return 'Live camera & audio ready. Detections & OCR are simulated on this platform.';
+    }
+    if (_isDemo) {
+      return 'Demo preview ready (simulated camera, detections & OCR).';
+    }
+    return 'Live assistance ready.';
+  }
+
   @override
   void dispose() {
     _isDisposed = true;
     preferencesService?.state.removeListener(_syncPreferences);
     unawaited(_frameSubscription?.cancel());
+    unawaited(announcementService.stop());
     if (ownsServices) {
       unawaited(cameraService.dispose());
       unawaited(objectDetectionService.dispose());
@@ -527,6 +630,8 @@ class BlindAssistanceController extends ChangeNotifier {
       final ann = announcementService;
       if (ann is MockAnnouncementService) {
         ann.dispose();
+      } else if (ann is NativeAnnouncementService) {
+        unawaited(ann.dispose());
       }
     }
     super.dispose();

@@ -30,13 +30,15 @@ class BlindAssistanceScreen extends StatefulWidget {
   State<BlindAssistanceScreen> createState() => _BlindAssistanceScreenState();
 }
 
-class _BlindAssistanceScreenState extends State<BlindAssistanceScreen> {
+class _BlindAssistanceScreenState extends State<BlindAssistanceScreen>
+    with WidgetsBindingObserver {
   late final BlindAssistanceController _controller;
   late final bool _ownsController;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.controller != null) {
       _controller = widget.controller!;
       _ownsController = false;
@@ -50,7 +52,13 @@ class _BlindAssistanceScreenState extends State<BlindAssistanceScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _controller.handleAppLifecycleState(state);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_ownsController) {
       _controller.dispose();
     }
@@ -127,7 +135,11 @@ class _BlindAssistanceScreenState extends State<BlindAssistanceScreen> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                CameraPreviewPanel(state: state, onRetry: _controller.retry),
+                CameraPreviewPanel(
+                  state: state,
+                  onRetry: _controller.retry,
+                  previewWidget: _controller.cameraPreviewWidget,
+                ),
                 const SizedBox(height: 14),
                 _AlertChannelStatusRow(state: state),
                 const SizedBox(height: 14),

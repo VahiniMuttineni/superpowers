@@ -172,6 +172,10 @@ class BlindAssistanceState {
     this.isScanning = false,
     this.isBusy = false,
     this.isDemoMode = true,
+    this.isCameraSimulated = true,
+    this.isAudioSimulated = true,
+    this.isDetectionSimulated = true,
+    this.isOcrSimulated = true,
     this.latestFrame,
     this.latestDetection,
     this.latestOcr,
@@ -193,7 +197,16 @@ class BlindAssistanceState {
   final bool isScanning;
   final bool isBusy;
   final bool isDemoMode;
+  final bool isCameraSimulated;
+  final bool isAudioSimulated;
+  final bool isDetectionSimulated;
+  final bool isOcrSimulated;
   final CameraFrame? latestFrame;
+
+  /// True when camera/audio are live while OCR/detection remain simulated.
+  bool get isHybridMode =>
+      (!isCameraSimulated || !isAudioSimulated) &&
+      (isDetectionSimulated || isOcrSimulated);
   final DetectionResult? latestDetection;
   final OcrResult? latestOcr;
   final VisualAlertBanner? activeAlert;
@@ -217,6 +230,10 @@ class BlindAssistanceState {
     bool? isScanning,
     bool? isBusy,
     bool? isDemoMode,
+    bool? isCameraSimulated,
+    bool? isAudioSimulated,
+    bool? isDetectionSimulated,
+    bool? isOcrSimulated,
     CameraFrame? latestFrame,
     DetectionResult? latestDetection,
     OcrResult? latestOcr,
@@ -242,6 +259,10 @@ class BlindAssistanceState {
       isScanning: isScanning ?? this.isScanning,
       isBusy: isBusy ?? this.isBusy,
       isDemoMode: isDemoMode ?? this.isDemoMode,
+      isCameraSimulated: isCameraSimulated ?? this.isCameraSimulated,
+      isAudioSimulated: isAudioSimulated ?? this.isAudioSimulated,
+      isDetectionSimulated: isDetectionSimulated ?? this.isDetectionSimulated,
+      isOcrSimulated: isOcrSimulated ?? this.isOcrSimulated,
       latestFrame: latestFrame ?? this.latestFrame,
       latestDetection: latestDetection ?? this.latestDetection,
       latestOcr: latestOcr ?? this.latestOcr,
