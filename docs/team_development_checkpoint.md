@@ -2,7 +2,7 @@
 
 > **Connect Every Sense, Empower Every Ability.**
 >
-> **Status:** Stage 5.2 Shared Core Services Implemented (branch: `integration`). Member 1's shared interfaces, in-memory mocks, DI container, and `AppDependenciesScope` shell contract are complete and tested. Real Serverpod backend mode, database migrations, navigation, theme, and feature screens are **not** implemented yet.
+> **Status:** Stage 5.3 Database Models & Migration Complete (branch: `integration`). Member 1's shared interfaces, in-memory mocks, DI container, `AppDependenciesScope` shell contract, and `UserPreferences`/`QuickPhrase` Serverpod models + migration (`20261219100158768-preferences-and-quick-phrases`) are implemented and verified locally. RPC endpoints, real backend adapters, navigation, theme, and feature screens are **not** implemented yet.
 
 ## 1. Required Tool Versions
 
@@ -58,7 +58,8 @@ Check out **only** your assigned branch:
 4. [x] `lib/core/services/accessibility_profile_service.dart` & `mock_accessibility_profile_service.dart` — guest/profile facade & **in-memory** mock.
 5. [x] `lib/core/services/app_shell_contract.dart` — `AppShellBuilder` typedef & `AppDependenciesScope` (`InheritedWidget`) ready for Member 4's `SamanvayaHomeShell`.
 6. [ ] `lib/main.dart` wiring *(once Member 4 delivers `SamanvayaHomeShell`)*.
-7. [ ] *(Stage 5 backend follow-up, non-blocking for Checkpoint 1)*: `user_preferences.spy.yaml`, `quick_phrase.spy.yaml`, endpoints, real Serverpod-backed adapters, and migration.
+7. [x] Stage 5.3 database models & migration: `user_preferences.spy.yaml`, `quick_phrase.spy.yaml`, and migration `20261219100158768-preferences-and-quick-phrases` (applied to local dev DB; `bigint`/`bigserial` columns verified).
+8. [ ] *(Stage 5.4 follow-up, non-blocking for Checkpoint 1)*: `UserPreferencesEndpoint`, `QuickPhraseEndpoint`, and real Serverpod-backed adapters.
 
 ### Member 2 Deliverables (`feature/member-2`)
 1. `BlindAssistanceScreen` placeholder entry screen (renders accessible layout with `loading`/`success`/`error`/`unavailable` preview states).
@@ -78,17 +79,31 @@ Check out **only** your assigned branch:
 4. Stub local interfaces + mocks: `LocationService`, `WeatherService`, `EnvironmentalAlertService`, optional `MotionSensorService`, `VisualScheduleService`, `SensoryModeService`.
 5. Widget tests verifying navigation and sensory-friendly theme toggles with `MockPreferencesService`.
 
-## 5. Expected Dependencies (Centralized Under Member 1 — Do Not Install Yet)
+## 5. Installed Shared Plugins & Remaining Dependency Evaluation
+
+### Installed in Stage 5.3.1 (Member 1 Managed — `samanvaya_flutter/pubspec.yaml`)
+
+| Package | Resolved Version | Consumers | License | Supported Platforms | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `camera` | `0.12.2` | Member 2 (`CameraService`), Member 3 (`SignRecognitionService`) | BSD-3-Clause | Android, iOS, Web | Shared camera plugin; optional camera hardware feature on Android |
+| `flutter_tts` | `4.2.5` | Member 2 (`AnnouncementService`), Member 3 (`CommunicationTtsService`) | MIT | Android, iOS, Web, macOS, Windows | Shared TTS engine; Android 11+ `<queries>` `TTS_SERVICE` configured |
+| `google_mlkit_text_recognition` | `1.0.3` | Member 2 (`OcrService`) | MIT (plugin) / ML Kit ToS | Android (`21+`), iOS (`15.0+`) | On-device Latin/script OCR; fallback to unavailable/mock on web/desktop |
+| `tflite_flutter` | `0.12.1` | Member 2 (`ObjectDetectionService`) | Apache-2.0 | Android (`26+`), iOS (`12.0+`, physical device recommended), macOS, Windows, Linux | Selected over `google_mlkit_object_detection` for explicit `"person"` & COCO obstacle labels |
+
+### Object Detection Runtime Comparison (`google_mlkit_object_detection` vs `tflite_flutter`)
+- **`google_mlkit_object_detection` (`^1.0.3`):** Base model only emits 5 coarse categories (`Home good`, `Fashion good`, `Food`, `Place`, `Plant`) — does **not** label `"person"`, `"chair"`, or specific obstacles without a custom `.tflite` model; Android/iOS only.
+- **`tflite_flutter` (`^0.12.1`, selected):** Apache-2.0 runtime (`tensorflow.org`), runs standard COCO `.tflite` detection models (e.g., SSD MobileNet / EfficientDet-Lite0) with explicit `"person"` + common indoor/outdoor obstacle labels and bounding boxes; supports Android (`minSdk 26+`), iOS (physical device), and desktop. **Asset status — still pending:** a verified `.tflite` model and `labels.txt` have not been added to `samanvaya_flutter/assets/blind_assistance/` yet, and no nonexistent assets are declared in `pubspec.yaml`.
+
+### Pending Dependencies (Not Installed Yet)
 
 | Candidate Area | Consumer(s) | Status |
 | --- | --- | --- |
-| `shared_preferences` | Member 1 (`PreferencesService`), Member 4 (guest phrases, local visual schedules) | **Evaluated first** |
-| Shared camera plugin | Member 2 (`CameraService`), Member 3 (`SignRecognitionService`) | Pending single shared choice |
-| Shared TTS & vibration plugins | Member 2 (`AnnouncementService`, haptics), Member 3 (`CommunicationTtsService`) | Pending single shared choice |
-| On-device object detection & OCR plugins | Member 2 | Pending target-device review |
-| Speech-to-text plugin | Member 3 (`SpeechToTextService`) | Pending platform check |
+| `shared_preferences` | Member 1 (`PreferencesService`), Member 4 (guest phrases, local visual schedules) | Pending approval |
+| Speech-to-text plugin | Member 3 (`SpeechToTextService`) | Pending platform check (+ `RECORD_AUDIO` / `NSMicrophoneUsageDescription` / `NSSpeechRecognitionUsageDescription`) |
 | 3D avatar / animation format | Member 3 (`assets/avatar/`, `assets/sign_animations/`) | Pending asset size/web check |
-| Location, HTTP/weather, motion sensors | Member 4 | Pending review (prefer unauthenticated weather API for MVP) |
+| Location, HTTP/weather, motion sensors | Member 4 | Pending review (+ foreground location permissions) |
+
+> **Haptics note:** Built-in Flutter `HapticFeedback` is already used by Member 2's `FlutterHapticFeedbackService` — no duplicate vibration plugin required. Android `VIBRATE` permission is already configured.
 
 **Request process:** Never edit `pubspec.yaml`, `pubspec.lock`, or platform permission files directly. Send Member 1 the package/permission name, reason, target platforms, and denied/unsupported fallback behavior.
 

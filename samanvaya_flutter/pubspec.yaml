@@ -24,16 +24,21 @@ environment:
 resolution: workspace
 
 dependencies:
+  # Shared device & accessibility plugins (Member 1 managed; reused by Members 2 & 3)
+  camera: ^0.12.2
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.5
   flutter:
     sdk: flutter
+  flutter_tts: ^4.2.5
   google_fonts: ^8.1.0
+  google_mlkit_text_recognition: ^1.0.3
   samanvaya_client:
     path: ../samanvaya_client
   serverpod_auth_idp_flutter: 4.2.0
   serverpod_flutter: 4.2.0
+  tflite_flutter: ^0.12.1
 
 dev_dependencies:
   # Used for agents to drive the app through the Dart MCP
