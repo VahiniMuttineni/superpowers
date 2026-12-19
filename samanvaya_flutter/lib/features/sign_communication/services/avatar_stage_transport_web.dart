@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:ui_web' as ui_web;
 
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
@@ -20,10 +21,13 @@ class WebAvatarStageTransport implements AvatarStageTransport {
   late final String _viewType = 'samanvaya-avatar-stage-$_instanceId';
   final StreamController<AvatarStageEvent> _events =
       StreamController<AvatarStageEvent>.broadcast();
+  final ValueNotifier<int> _viewRevision = ValueNotifier<int>(0);
 
   web.HTMLIFrameElement? _iframe;
   JSFunction? _messageListener;
+  JSFunction? _loadListener;
   Completer<void>? _loadCompleter;
+  bool _stageLoaded = false;
   bool _registered = false;
   bool _disposed = false;
 
@@ -31,36 +35,20 @@ class WebAvatarStageTransport implements AvatarStageTransport {
   bool get isSupported => true;
 
   @override
-  Stream<AvatarStageEvent> get events => _events.stream;
+  ValueListenable<int> get viewRevision => _viewRevision;
 
-  web.HTMLIFrameElement _ensureIframe() {
-    final existing = _iframe;
-    if (existing != null) {
-      return existing;
-    }
-    final iframe = web.HTMLIFrameElement()
-      ..title = 'Virtual 3D ISL Sign Avatar'
-      ..style.border = 'none'
-      ..style.width = '100%'
-      ..style.height = '100%'
-      ..style.display = 'block';
-    _iframe = iframe;
-    return iframe;
-  }
+  @override
+  Stream<AvatarStageEvent> get events => _events.stream;
 
   @override
   Widget? buildView({Key? key}) {
-    if (_disposed) {
+    if (_disposed || !_registered) {
       return null;
     }
-    if (!_registered) {
-      ui_web.platformViewRegistry.registerViewFactory(
-        _viewType,
-        (int _) => _ensureIframe(),
-      );
-      _registered = true;
-    }
-    return HtmlElementView(key: key, viewType: _viewType);
+    return HtmlElementView(
+      key: key ?? ValueKey<String>('samanvaya-avatar-iframe-$_instanceId'),
+      viewType: _viewType,
+    );
   }
 
   @override
@@ -79,22 +67,36 @@ class WebAvatarStageTransport implements AvatarStageTransport {
       gltfLoaderSource: gltfLoaderSource,
     );
 
-    _detachListener();
+    _detachListeners();
+    _completeLoadIfPending();
+    _stageLoaded = false;
     final loadCompleter = _loadCompleter = Completer<void>();
 
-    final iframe = _ensureIframe();
+    final iframe = web.HTMLIFrameElement()
+      ..title = 'Virtual 3D ISL Sign Avatar'
+      ..style.border = 'none'
+      ..style.width = '100%'
+      ..style.height = '100%'
+      ..style.display = 'block';
+
     void onLoad(web.Event _) {
+      if (_disposed || !identical(_iframe, iframe)) {
+        return;
+      }
+      _stageLoaded = true;
       if (!loadCompleter.isCompleted) {
         loadCompleter.complete();
       }
     }
 
-    iframe.addEventListener('load', onLoad.toJS);
+    _loadListener = onLoad.toJS;
+    iframe.addEventListener('load', _loadListener);
+    _iframe = iframe;
 
     if (!_registered) {
       ui_web.platformViewRegistry.registerViewFactory(
         _viewType,
-        (int _) => iframe,
+        (int _) => _iframe!,
       );
       _registered = true;
     }
@@ -117,10 +119,26 @@ class WebAvatarStageTransport implements AvatarStageTransport {
     _messageListener = onMessage.toJS;
     web.window.addEventListener('message', _messageListener);
 
-    // Assign srcdoc AFTER registering listener; do not block mountStage() on
-    // loadCompleter so HtmlElementView can attach the iframe into the DOM
-    // immediately without deadlocking on an unattached element.
+    // Assign srcdoc AFTER attaching message/load listeners so no early event
+    // is dropped, then notify host widgets so HtmlElementView attaches the
+    // iframe into the DOM before awaiting `load`.
     iframe.srcdoc = enrichedHtml.toJS;
+    _viewRevision.value++;
+
+    await loadCompleter.future.timeout(
+      const Duration(seconds: 10),
+      onTimeout: () {},
+    );
+
+    if (_disposed) {
+      return;
+    }
+    if (!_stageLoaded || _iframe?.contentWindow == null) {
+      _emitError(
+        'webview_mount_failed',
+        'Avatar iframe failed to load or attach to the DOM before initialization.',
+      );
+    }
   }
 
   String _injectVendorScripts(
@@ -145,25 +163,54 @@ class WebAvatarStageTransport implements AvatarStageTransport {
     if (_disposed) {
       return;
     }
-    final pendingLoad = _loadCompleter;
-    if (pendingLoad != null && !pendingLoad.isCompleted) {
-      await pendingLoad.future.timeout(
-        const Duration(seconds: 6),
+    if (!_stageLoaded && _loadCompleter != null) {
+      await _loadCompleter!.future.timeout(
+        const Duration(seconds: 5),
         onTimeout: () {},
       );
     }
+    if (_disposed) {
+      return;
+    }
     final targetWindow = _iframe?.contentWindow;
     if (targetWindow == null) {
+      _emitError(
+        'webview_command_failed',
+        'Avatar iframe window is unavailable; dropped "${command.type.name}" command.',
+      );
       return;
     }
     targetWindow.postMessage(command.toJsonString().toJS, '*'.toJS);
   }
 
-  void _detachListener() {
+  void _emitError(String code, String message) {
+    if (!_disposed && !_events.isClosed) {
+      _events.add(
+        AvatarStageEvent(
+          type: AvatarStageEventType.error,
+          payload: {'code': code, 'message': message},
+        ),
+      );
+    }
+  }
+
+  void _completeLoadIfPending() {
+    final completer = _loadCompleter;
+    _loadCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete();
+    }
+  }
+
+  void _detachListeners() {
     if (_messageListener != null) {
       web.window.removeEventListener('message', _messageListener);
       _messageListener = null;
     }
+    if (_loadListener != null && _iframe != null) {
+      _iframe!.removeEventListener('load', _loadListener);
+    }
+    _loadListener = null;
   }
 
   @override
@@ -172,7 +219,8 @@ class WebAvatarStageTransport implements AvatarStageTransport {
       return;
     }
     _disposed = true;
-    _detachListener();
+    _completeLoadIfPending();
+    _detachListeners();
     _iframe = null;
     if (!_events.isClosed) {
       unawaited(_events.close());

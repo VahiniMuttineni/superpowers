@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -61,6 +62,9 @@ class WebViewAvatarRendererAdapter implements SignAvatarRendererAdapter {
   bool get isReady => _isReady && !_isDisposed;
 
   @override
+  ValueListenable<int> get viewRevision => _transport.viewRevision;
+
+  @override
   Widget? buildView({Key? key}) {
     if (_isDisposed) {
       return null;
@@ -116,6 +120,9 @@ class WebViewAvatarRendererAdapter implements SignAvatarRendererAdapter {
 
     _ensureListening();
     final initCompleter = _initCompleter = Completer<void>();
+    // Prevent unhandled zone errors if an error or disposal completes
+    // `initCompleter` before `mountStage` / chunk upload finishes returning.
+    initCompleter.future.ignore();
 
     try {
       await _transport.mountStage(
@@ -354,6 +361,7 @@ class WebViewAvatarRendererAdapter implements SignAvatarRendererAdapter {
     if (_isDisposed) {
       return;
     }
+    final wasReady = _isReady;
     _isDisposed = true;
     _isReady = false;
     _cancelPendingCompleters(
@@ -362,9 +370,11 @@ class WebViewAvatarRendererAdapter implements SignAvatarRendererAdapter {
         isUnavailable: true,
       ),
     );
-    await _transport.sendCommand(
-      const AvatarStageCommand(AvatarStageCommandType.dispose),
-    );
+    if (wasReady) {
+      await _transport.sendCommand(
+        const AvatarStageCommand(AvatarStageCommandType.dispose),
+      );
+    }
     final sub = _eventSubscription;
     _eventSubscription = null;
     if (sub != null) {
@@ -407,6 +417,7 @@ class WebViewAvatarRendererAdapter implements SignAvatarRendererAdapter {
         final isUnavailable =
             event.errorCode == 'renderer_unavailable' ||
             event.errorCode == 'webview_unavailable' ||
+            event.errorCode == 'webview_mount_failed' ||
             event.errorCode == 'webgl_init_failed' ||
             event.errorCode == 'avatar_load_failed';
         final exception = SignCommunicationServiceException(

@@ -87,10 +87,6 @@ class _SignAvatarViewContractState extends State<SignAvatarViewContract> {
             !widget.rendererAvailable ||
             state.status == SignAvatarPlaybackStatus.error;
         final service = widget.avatarService;
-        final liveRendererView =
-            !isRendererUnavailable && service is KeyframedSignAvatarService
-            ? service.buildRendererView()
-            : null;
         final activeGloss = state.activeToken?.gloss;
         final statusLabel =
             !widget.rendererAvailable &&
@@ -172,13 +168,25 @@ class _SignAvatarViewContractState extends State<SignAvatarViewContract> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                _AvatarViewportStage(
-                  state: state,
-                  palette: palette,
-                  reduceMotion: widget.reduceMotion,
-                  textScale: scale,
-                  liveRendererView: liveRendererView,
-                ),
+                if (!isRendererUnavailable &&
+                    service is KeyframedSignAvatarService)
+                  ValueListenableBuilder<int>(
+                    valueListenable: service.rendererViewRevision,
+                    builder: (context, _, _) => _AvatarViewportStage(
+                      state: state,
+                      palette: palette,
+                      reduceMotion: widget.reduceMotion,
+                      textScale: scale,
+                      liveRendererView: service.buildRendererView(),
+                    ),
+                  )
+                else
+                  _AvatarViewportStage(
+                    state: state,
+                    palette: palette,
+                    reduceMotion: widget.reduceMotion,
+                    textScale: scale,
+                  ),
                 const SizedBox(height: 14),
                 if (state.totalTokens > 0) ...[
                   Semantics(

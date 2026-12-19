@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -18,12 +19,16 @@ AvatarStageTransport createTransport() => MobileAvatarStageTransport();
 class MobileAvatarStageTransport implements AvatarStageTransport {
   final StreamController<AvatarStageEvent> _events =
       StreamController<AvatarStageEvent>.broadcast();
+  final ValueNotifier<int> _viewRevision = ValueNotifier<int>(0);
 
   WebViewController? _controller;
   bool _disposed = false;
 
   @override
   bool get isSupported => WebViewPlatform.instance != null;
+
+  @override
+  ValueListenable<int> get viewRevision => _viewRevision;
 
   @override
   Stream<AvatarStageEvent> get events => _events.stream;
@@ -95,6 +100,7 @@ class MobileAvatarStageTransport implements AvatarStageTransport {
       );
 
       _controller = controller;
+      _viewRevision.value++;
       await controller.loadHtmlString(enrichedHtml);
       await pageFinished.future.timeout(
         const Duration(seconds: 5),

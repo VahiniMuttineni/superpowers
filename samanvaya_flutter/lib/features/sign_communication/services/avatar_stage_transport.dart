@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -11,6 +12,10 @@ import 'avatar_stage_transport_stub.dart'
 /// (`package:web` iframe) and mobile/macOS (`webview_flutter`).
 abstract interface class AvatarStageTransport {
   bool get isSupported;
+
+  /// Increments when the platform view widget is registered or replaced so
+  /// host widgets rebuild and attach the view to the tree before commands run.
+  ValueListenable<int> get viewRevision;
 
   Stream<AvatarStageEvent> get events;
 
