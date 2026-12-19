@@ -23,16 +23,39 @@ class WebAvatarStageTransport implements AvatarStageTransport {
 
   web.HTMLIFrameElement? _iframe;
   JSFunction? _messageListener;
+  Completer<void>? _loadCompleter;
   bool _registered = false;
   bool _disposed = false;
 
   @override
   Stream<AvatarStageEvent> get events => _events.stream;
 
+  web.HTMLIFrameElement _ensureIframe() {
+    final existing = _iframe;
+    if (existing != null) {
+      return existing;
+    }
+    final iframe = web.HTMLIFrameElement()
+      ..title = 'Virtual 3D ISL Sign Avatar'
+      ..style.border = 'none'
+      ..style.width = '100%'
+      ..style.height = '100%'
+      ..style.display = 'block';
+    _iframe = iframe;
+    return iframe;
+  }
+
   @override
   Widget? buildView({Key? key}) {
-    if (_disposed || !_registered) {
+    if (_disposed) {
       return null;
+    }
+    if (!_registered) {
+      ui_web.platformViewRegistry.registerViewFactory(
+        _viewType,
+        (int _) => _ensureIframe(),
+      );
+      _registered = true;
     }
     return HtmlElementView(key: key, viewType: _viewType);
   }
@@ -54,15 +77,9 @@ class WebAvatarStageTransport implements AvatarStageTransport {
     );
 
     _detachListener();
-    final loadCompleter = Completer<void>();
+    final loadCompleter = _loadCompleter = Completer<void>();
 
-    final iframe = web.HTMLIFrameElement()
-      ..title = 'Virtual 3D ISL Sign Avatar'
-      ..style.border = 'none'
-      ..style.width = '100%'
-      ..style.height = '100%'
-      ..style.display = 'block';
-
+    final iframe = _ensureIframe();
     void onLoad(web.Event _) {
       if (!loadCompleter.isCompleted) {
         loadCompleter.complete();
@@ -70,13 +87,11 @@ class WebAvatarStageTransport implements AvatarStageTransport {
     }
 
     iframe.addEventListener('load', onLoad.toJS);
-    iframe.srcdoc = enrichedHtml.toJS;
-    _iframe = iframe;
 
     if (!_registered) {
       ui_web.platformViewRegistry.registerViewFactory(
         _viewType,
-        (int _) => _iframe!,
+        (int _) => iframe,
       );
       _registered = true;
     }
@@ -99,10 +114,10 @@ class WebAvatarStageTransport implements AvatarStageTransport {
     _messageListener = onMessage.toJS;
     web.window.addEventListener('message', _messageListener);
 
-    await loadCompleter.future.timeout(
-      const Duration(seconds: 5),
-      onTimeout: () {},
-    );
+    // Assign srcdoc AFTER registering listener; do not block mountStage() on
+    // loadCompleter so HtmlElementView can attach the iframe into the DOM
+    // immediately without deadlocking on an unattached element.
+    iframe.srcdoc = enrichedHtml.toJS;
   }
 
   String _injectVendorScripts(
@@ -126,6 +141,13 @@ class WebAvatarStageTransport implements AvatarStageTransport {
   Future<void> sendCommand(AvatarStageCommand command) async {
     if (_disposed) {
       return;
+    }
+    final pendingLoad = _loadCompleter;
+    if (pendingLoad != null && !pendingLoad.isCompleted) {
+      await pendingLoad.future.timeout(
+        const Duration(seconds: 6),
+        onTimeout: () {},
+      );
     }
     final targetWindow = _iframe?.contentWindow;
     if (targetWindow == null) {

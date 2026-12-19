@@ -76,6 +76,7 @@ abstract final class AppRoutes {
     required Widget homeShell,
     WidgetBuilder? blindAssistanceBuilder,
     WidgetBuilder? signCommunicationBuilder,
+    WidgetBuilder? environmentalBuilder,
     WidgetBuilder? signInBuilder,
     WidgetBuilder? quickPhrasesBuilder,
   }) {
@@ -113,7 +114,12 @@ abstract final class AppRoutes {
                   'Live speech-to-text captions, 3D sign-language avatar, and gesture recognition placeholder.',
               icon: Icons.sign_language_outlined,
             ),
-      environmental => (_) => const EnvironmentalScreen(),
+      environmental =>
+        environmentalBuilder ??
+            (_) => EnvironmentalScreen(
+              useLiveServices: !dependencies.isMockMode,
+              showMockControls: dependencies.isMockMode,
+            ),
       accessibility => (context) => AccessibilityHomeScreen(
         initialSensoryProfile: SensoryProfile(
           sensoryFriendlyMode: dependencies

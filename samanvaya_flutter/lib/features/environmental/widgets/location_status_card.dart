@@ -13,12 +13,14 @@ class LocationStatusCard extends StatelessWidget {
     super.key,
     required this.permissionState,
     this.location,
+    this.onRequestPermission,
     this.onOpenLocationSettings,
     this.onOpenAppSettings,
   });
 
   final LocationPermissionState permissionState;
   final LocationSnapshot? location;
+  final VoidCallback? onRequestPermission;
   final VoidCallback? onOpenLocationSettings;
   final VoidCallback? onOpenAppSettings;
 
@@ -87,6 +89,9 @@ class LocationStatusCard extends StatelessWidget {
       ),
     };
 
+    final showRequestPermissionButton =
+        permissionState == LocationPermissionState.denied &&
+        onRequestPermission != null;
     final showLocationSettingsButton =
         permissionState == LocationPermissionState.serviceDisabled &&
         onOpenLocationSettings != null;
@@ -176,13 +181,24 @@ class LocationStatusCard extends StatelessWidget {
               SizedBox(height: a11y.itemSpacing),
             ],
             Text(detail, style: textTheme.bodyMedium),
-            if (showLocationSettingsButton ||
+            if (showRequestPermissionButton ||
+                showLocationSettingsButton ||
                 showAppSettingsButton) ...<Widget>[
               SizedBox(height: a11y.itemSpacing),
               Wrap(
                 spacing: 10,
                 runSpacing: 8,
                 children: <Widget>[
+                  if (showRequestPermissionButton)
+                    FilledButton.icon(
+                      key: const Key('request_location_permission_button'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: Size(180, a11y.minTouchTarget),
+                      ),
+                      onPressed: onRequestPermission,
+                      icon: const Icon(Icons.my_location),
+                      label: const Text('Allow location access'),
+                    ),
                   if (showLocationSettingsButton)
                     FilledButton.icon(
                       key: const Key('open_location_settings_button'),

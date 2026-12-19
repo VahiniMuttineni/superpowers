@@ -3,6 +3,7 @@ import 'dart:async';
 // Serverpod's Flutter packages still build on package:flutter/material.dart.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../app/routes/app_routes.dart';
 import '../app/theme/accessibility_theme_extension.dart';
@@ -10,9 +11,11 @@ import '../app/theme/app_theme.dart';
 import '../core/config/app_dependencies.dart';
 import '../core/services/app_shell_contract.dart';
 import '../core/services/preferences_service.dart';
+import '../core/services/quick_phrase_service.dart';
 import '../core/services/speech_coordinator.dart';
 import '../features/accessibility/models/sensory_profile.dart';
 import '../features/accessibility/screens/accessibility_home_screen.dart';
+import '../features/accessibility/widgets/quick_phrase_tile.dart';
 import '../features/environmental/screens/environmental_screen.dart';
 import '../shared/widgets/samanvaya_editorial.dart';
 import 'placeholder_feature_screen.dart';
@@ -28,6 +31,7 @@ class SamanvayaHomeShell extends StatefulWidget {
     required this.dependencies,
     this.blindAssistanceBuilder,
     this.signCommunicationBuilder,
+    this.environmentalBuilder,
     this.signInBuilder,
     this.quickPhrasesBuilder,
     this.initialTabIndex = 3,
@@ -41,6 +45,9 @@ class SamanvayaHomeShell extends StatefulWidget {
 
   /// Optional builder for Member 3's `SignCommunicationScreen`.
   final WidgetBuilder? signCommunicationBuilder;
+
+  /// Optional builder for Member 4's `EnvironmentalScreen`.
+  final WidgetBuilder? environmentalBuilder;
 
   /// Optional builder for Member 1's `SignInScreen`.
   final WidgetBuilder? signInBuilder;
@@ -117,6 +124,7 @@ class _SamanvayaHomeShellState extends State<SamanvayaHomeShell> {
               onTabSelected: _onTabSelected,
               blindAssistanceBuilder: widget.blindAssistanceBuilder,
               signCommunicationBuilder: widget.signCommunicationBuilder,
+              environmentalBuilder: widget.environmentalBuilder,
             ),
           );
 
@@ -155,6 +163,7 @@ class _SamanvayaHomeShellState extends State<SamanvayaHomeShell> {
               homeShell: homeBody,
               blindAssistanceBuilder: widget.blindAssistanceBuilder,
               signCommunicationBuilder: widget.signCommunicationBuilder,
+              environmentalBuilder: widget.environmentalBuilder,
               signInBuilder: widget.signInBuilder,
               quickPhrasesBuilder: widget.quickPhrasesBuilder,
             ),
@@ -220,6 +229,7 @@ class _HomeScaffold extends StatelessWidget {
     required this.onTabSelected,
     this.blindAssistanceBuilder,
     this.signCommunicationBuilder,
+    this.environmentalBuilder,
   });
 
   final AppDependencies dependencies;
@@ -227,6 +237,7 @@ class _HomeScaffold extends StatelessWidget {
   final ValueChanged<int> onTabSelected;
   final WidgetBuilder? blindAssistanceBuilder;
   final WidgetBuilder? signCommunicationBuilder;
+  final WidgetBuilder? environmentalBuilder;
 
   static const List<NavigationDestination> _destinations =
       <NavigationDestination>[
@@ -281,8 +292,14 @@ class _HomeScaffold extends StatelessWidget {
                   'Live speech-to-text captions, 3D sign-language avatar, and gesture recognition placeholder.',
               icon: Icons.sign_language_outlined,
             ),
-      2 => const EnvironmentalScreen(),
+      2 =>
+        environmentalBuilder?.call(context) ??
+            EnvironmentalScreen(
+              useLiveServices: !dependencies.isMockMode,
+              showMockControls: dependencies.isMockMode,
+            ),
       _ => _AccessibilityTab(
+        dependencies: dependencies,
         current: current,
         onSensoryChanged: (profile) {
           final latest = prefs.state.value.current;
@@ -528,11 +545,13 @@ class _BrandMark extends StatelessWidget {
 
 class _AccessibilityTab extends StatelessWidget {
   const _AccessibilityTab({
+    required this.dependencies,
     required this.current,
     required this.onSensoryChanged,
     required this.onAlertChannelsChanged,
   });
 
+  final AppDependencies dependencies;
   final UserPreferencesDraft current;
   final ValueChanged<SensoryProfile> onSensoryChanged;
   final void Function({
@@ -623,6 +642,12 @@ class _AccessibilityTab extends StatelessWidget {
             initialHapticAlertsEnabled: current.hapticAlertsEnabled,
             initialVisualAlertsEnabled: current.visualAlertsEnabled,
             onAlertChannelsChanged: onAlertChannelsChanged,
+            heroSubtitle:
+                'Adjust sensory comfort, alert delivery, visual routines, '
+                'and synced AAC quick phrases across every Samanvaya module.',
+            quickPhrasesSection: _SharedQuickPhrasesSection(
+              dependencies: dependencies,
+            ),
             onOpenProfile: () => Navigator.of(
               context,
             ).pushNamed(AppRoutes.accessibilityPreferences),
@@ -634,6 +659,184 @@ class _AccessibilityTab extends StatelessWidget {
                 Navigator.of(context).pushNamed(AppRoutes.environmental),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// Shared AAC quick-phrases preview inside the Accessibility Hub bound directly
+/// to [AppDependencies.quickPhraseService] and [AppDependencies.speechCoordinator]
+/// (single source of truth shared with `/accessibility/aac`).
+class _SharedQuickPhrasesSection extends StatefulWidget {
+  const _SharedQuickPhrasesSection({required this.dependencies});
+
+  final AppDependencies dependencies;
+
+  @override
+  State<_SharedQuickPhrasesSection> createState() =>
+      _SharedQuickPhrasesSectionState();
+}
+
+class _SharedQuickPhrasesSectionState
+    extends State<_SharedQuickPhrasesSection> {
+  List<QuickPhraseItem> _phrases = const <QuickPhraseItem>[];
+  bool _rebuildScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _phrases = widget.dependencies.quickPhraseService.phrases.value;
+    widget.dependencies.quickPhraseService.phrases.addListener(
+      _onPhrasesChanged,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _SharedQuickPhrasesSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(
+      oldWidget.dependencies.quickPhraseService,
+      widget.dependencies.quickPhraseService,
+    )) {
+      oldWidget.dependencies.quickPhraseService.phrases.removeListener(
+        _onPhrasesChanged,
+      );
+      _phrases = widget.dependencies.quickPhraseService.phrases.value;
+      widget.dependencies.quickPhraseService.phrases.addListener(
+        _onPhrasesChanged,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.dependencies.quickPhraseService.phrases.removeListener(
+      _onPhrasesChanged,
+    );
+    super.dispose();
+  }
+
+  void _onPhrasesChanged() {
+    if (!mounted) {
+      return;
+    }
+    final next = widget.dependencies.quickPhraseService.phrases.value;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      if (_rebuildScheduled) {
+        return;
+      }
+      _rebuildScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _rebuildScheduled = false;
+        if (mounted) {
+          setState(() {
+            _phrases = widget.dependencies.quickPhraseService.phrases.value;
+          });
+        }
+      });
+      return;
+    }
+    setState(() {
+      _phrases = next;
+    });
+  }
+
+  Future<void> _speakPhrase(
+    BuildContext context,
+    QuickPhraseItem phrase,
+  ) async {
+    final coordinator = widget.dependencies.speechCoordinator;
+    if (coordinator == null) {
+      return;
+    }
+    final currentPrefs =
+        widget.dependencies.preferencesService.state.value.current;
+    final outcome = await coordinator.speak(
+      SpeechRequest(
+        owner: SpeechOwner.aacCommunication,
+        text: phrase.phraseText,
+        priority: SpeechPriority.explicit,
+        locale: currentPrefs.voiceLocale ?? currentPrefs.preferredLanguage,
+      ),
+    );
+    if (!context.mounted) {
+      return;
+    }
+    if (outcome == SpeechOutcome.unavailable) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Speech output is unavailable on this device.'),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a11y = AccessibilityThemeExtension.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final previewItems = _phrases.take(6).toList(growable: false);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SamanvayaSectionHeader(
+          eyebrow: 'AAC QUICK PHRASES',
+          title: 'Quick phrases',
+          trailing: OutlinedButton.icon(
+            key: const Key('hub_open_aac_board_button'),
+            onPressed: () =>
+                Navigator.of(context).pushNamed(AppRoutes.quickPhrases),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Text('Manage phrases'),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          widget.dependencies.isMockMode
+              ? 'Connected to shared in-memory QuickPhraseService and '
+                    'SpeechCoordinator. Tap a phrase to speak it aloud.'
+              : 'Synced with your account or guest QuickPhraseService. '
+                    'Tap a phrase to speak aloud via the shared TTS coordinator.',
+          style: textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+        ),
+        SizedBox(height: a11y.itemSpacing),
+        if (previewItems.isEmpty)
+          Card(
+            child: Padding(
+              padding: EdgeInsets.all(a11y.cardPadding),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'No quick phrases saved yet.',
+                    style: textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        Navigator.of(context).pushNamed(AppRoutes.quickPhrases),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Open AAC Board to add phrases'),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          for (var i = 0; i < previewItems.length; i++) ...<Widget>[
+            QuickPhraseTile(
+              key: ValueKey<String>('hub_phrase_${previewItems[i].id}'),
+              label: previewItems[i].label,
+              phraseText: previewItems[i].phraseText,
+              category: previewItems[i].category,
+              isFavorite: previewItems[i].isFavorite,
+              onTap: () => unawaited(_speakPhrase(context, previewItems[i])),
+            ),
+            if (i < previewItems.length - 1) SizedBox(height: a11y.itemSpacing),
+          ],
       ],
     );
   }

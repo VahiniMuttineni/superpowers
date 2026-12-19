@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 // Serverpod's Flutter packages still build on package:flutter/material.dart.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/accessibility_theme_extension.dart';
 import '../../../core/services/app_shell_contract.dart';
+import '../../../core/services/preferences_service.dart';
 import '../../../core/services/speech_coordinator.dart';
 import '../../../shared/widgets/samanvaya_editorial.dart';
 import '../models/environmental_state.dart';
@@ -57,6 +59,7 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
   MockWeatherScenario _selectedScenario = MockWeatherScenario.pleasant;
   LocationPermissionState _selectedPermission = LocationPermissionState.granted;
   SpeechCoordinator? _speechCoordinator;
+  ValueListenable<PreferencesState>? _boundPreferencesState;
   bool _isSpeakingStatus = false;
   String? _speechNotice;
 
@@ -66,12 +69,31 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _speechCoordinator =
-        widget.speechCoordinator ??
-        context
-            .dependOnInheritedWidgetOfExactType<AppDependenciesScope>()
-            ?.dependencies
-            .speechCoordinator;
+    final deps = context
+        .dependOnInheritedWidgetOfExactType<AppDependenciesScope>()
+        ?.dependencies;
+    _speechCoordinator = widget.speechCoordinator ?? deps?.speechCoordinator;
+
+    final nextPrefs = deps?.preferencesService.state;
+    if (!identical(_boundPreferencesState, nextPrefs)) {
+      _boundPreferencesState?.removeListener(_syncAlertPreferences);
+      _boundPreferencesState = nextPrefs;
+      _boundPreferencesState?.addListener(_syncAlertPreferences);
+      _syncAlertPreferences();
+    }
+  }
+
+  void _syncAlertPreferences() {
+    final draft = _boundPreferencesState?.value.current;
+    if (draft == null) {
+      return;
+    }
+    _controller.updateAlertPreferences(
+      audioAlertsEnabled: draft.audioAlertsEnabled,
+      hapticAlertsEnabled: draft.hapticAlertsEnabled,
+      visualAlertsEnabled: draft.visualAlertsEnabled,
+      sensoryFriendlyMode: draft.sensoryFriendlyMode,
+    );
   }
 
   Future<void> _readStatusAloud(EnvironmentalState state) async {
@@ -143,6 +165,7 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
 
   @override
   void dispose() {
+    _boundPreferencesState?.removeListener(_syncAlertPreferences);
     _speechCoordinator?.stopForOwner(SpeechOwner.environmental);
     _ownedController?.dispose();
     _ownedOpenMeteo?.dispose();
@@ -389,6 +412,7 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
             LocationStatusCard(
               permissionState: state.permissionState,
               location: state.location,
+              onRequestPermission: _controller.requestLocationAndRefresh,
               onOpenLocationSettings: _openLocationSettings,
               onOpenAppSettings: _openAppSettings,
             ),
@@ -417,6 +441,7 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
             LocationStatusCard(
               permissionState: state.permissionState,
               location: state.location,
+              onRequestPermission: _controller.requestLocationAndRefresh,
               onOpenLocationSettings: _openLocationSettings,
               onOpenAppSettings: _openAppSettings,
             ),
@@ -435,6 +460,7 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
         final locationCard = LocationStatusCard(
           permissionState: state.permissionState,
           location: state.location,
+          onRequestPermission: _controller.requestLocationAndRefresh,
           onOpenLocationSettings: _openLocationSettings,
           onOpenAppSettings: _openAppSettings,
         );

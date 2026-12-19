@@ -7,6 +7,7 @@ import '../models/feature_view_status.dart';
 import '../models/sign_communication_config.dart';
 import '../services/communication_tts_service.dart';
 import '../services/coordinated_communication_tts_service.dart';
+import '../services/mock_speech_to_text_service.dart';
 import '../services/sign_communication_exceptions.dart';
 import '../services/speech_to_text_service.dart';
 
@@ -40,6 +41,7 @@ class CaptionsController extends ChangeNotifier {
   SignCommunicationConfig get config => _config;
   SignFeatureStateInfo get statusInfo => _statusInfo;
   bool get isListening => _speechToTextService.isListening.value;
+  bool get isSimulated => _speechToTextService is MockSpeechToTextService;
   List<CaptionSegment> get finalSegments => List.unmodifiable(_finalSegments);
   CaptionSegment? get activeInterimSegment => _activeInterimSegment;
   String get typedMessage => _typedMessage;

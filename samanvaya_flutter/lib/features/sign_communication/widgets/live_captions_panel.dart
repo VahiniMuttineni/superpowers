@@ -157,12 +157,38 @@ class _LiveCaptionsPanelState extends State<LiveCaptionsPanel> {
         children: [
           EditorialSectionHeader(
             palette: palette,
-            eyebrow: 'LIVE SPEECH-TO-TEXT',
-            title: 'Real-Time Captions',
+            eyebrow: ctrl.isSimulated
+                ? 'SIMULATED SPEECH-TO-TEXT (DEMO)'
+                : 'LIVE SPEECH-TO-TEXT',
+            title: ctrl.isSimulated
+                ? 'Simulated Captions (Demo)'
+                : 'Real-Time Captions',
             textScale: scale,
-            trailing: cfg.simplifiedLayout
-                ? null
-                : EditorialPillBadge(
+          ),
+          if (!cfg.simplifiedLayout || ctrl.isSimulated) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                if (ctrl.isSimulated)
+                  EditorialPillBadge(
+                    label: 'Simulated · No Mic',
+                    backgroundColor: palette.highContrast
+                        ? palette.cardBackground
+                        : palette.accentSurface,
+                    foregroundColor: palette.highContrast
+                        ? palette.textPrimary
+                        : palette.onAccentSurface,
+                    borderColor: palette.highContrast
+                        ? palette.border
+                        : palette.accentBorder,
+                    borderWidth: palette.borderWidth,
+                    icon: Icons.science_outlined,
+                    textScale: scale,
+                  ),
+                if (!cfg.simplifiedLayout)
+                  EditorialPillBadge(
                     label: 'Ephemeral · Not Saved',
                     backgroundColor: palette.secondaryBackground,
                     foregroundColor: palette.textPrimary,
@@ -171,7 +197,22 @@ class _LiveCaptionsPanelState extends State<LiveCaptionsPanel> {
                     icon: Icons.lock_outline_rounded,
                     textScale: scale,
                   ),
-          ),
+              ],
+            ),
+          ],
+          if (ctrl.isSimulated) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Microphone speech recognition is not yet connected. Tapping '
+              '"Start Listening" plays a scripted demo transcript only; '
+              'no audio is recorded or sent.',
+              style: SignEditorialTheme.bodyMutedStyle(
+                palette,
+                scale,
+                size: 12.5,
+              ),
+            ),
+          ],
           SizedBox(height: palette.itemSpacing + 2),
           if (!cfg.captionsEnabled)
             Container(
@@ -269,8 +310,12 @@ class _LiveCaptionsPanelState extends State<LiveCaptionsPanel> {
                         Expanded(
                           child: Text(
                             ctrl.isListening
-                                ? 'STREAMING SPEECH'
-                                : 'TRANSCRIPT STAGE',
+                                ? (ctrl.isSimulated
+                                      ? 'PLAYING SIMULATED CAPTIONS'
+                                      : 'STREAMING SPEECH')
+                                : (ctrl.isSimulated
+                                      ? 'SIMULATED TRANSCRIPT STAGE'
+                                      : 'TRANSCRIPT STAGE'),
                             style: SignEditorialTheme.eyebrowStyle(
                               palette,
                               scale,
@@ -285,8 +330,12 @@ class _LiveCaptionsPanelState extends State<LiveCaptionsPanel> {
                         padding: const EdgeInsets.symmetric(vertical: 42),
                         child: Text(
                           ctrl.isListening
-                              ? 'Listening for speech...'
-                              : 'Tap "Start Listening" to stream live captions.',
+                              ? (ctrl.isSimulated
+                                    ? 'Playing demo captions...'
+                                    : 'Listening for speech...')
+                              : (ctrl.isSimulated
+                                    ? 'Tap "Start Listening" to preview simulated captions.'
+                                    : 'Tap "Start Listening" to stream live captions.'),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 16.5 * scale,

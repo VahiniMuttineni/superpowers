@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // Serverpod's Flutter packages still build on package:flutter/material.dart.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -6,6 +8,7 @@ import '../models/feature_view_status.dart';
 import '../models/sign_avatar_playback_state.dart';
 import '../models/sign_token.dart';
 import '../providers/text_to_sign_controller.dart';
+import '../services/keyframed_sign_avatar_service.dart';
 import '../theme/sign_editorial_theme.dart';
 import 'communication_status_banner.dart';
 import 'editorial_ui_primitives.dart';
@@ -37,6 +40,17 @@ class _TextToSignPanelState extends State<TextToSignPanel> {
   void initState() {
     super.initState();
     _textController = TextEditingController(text: widget.controller.inputText);
+    final service = widget.controller.avatarService;
+    if (service is KeyframedSignAvatarService &&
+        !service.isRendererReady &&
+        service.playbackState.value.status == SignAvatarPlaybackStatus.idle) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || service.isRendererReady) {
+          return;
+        }
+        unawaited(widget.controller.initialize());
+      });
+    }
   }
 
   @override

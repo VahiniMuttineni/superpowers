@@ -66,6 +66,8 @@ class AccessibilityHomeScreen extends StatefulWidget {
     this.onOpenEnvironmental,
     this.initialQuickPhrases,
     this.onQuickPhraseSelected,
+    this.heroSubtitle,
+    this.quickPhrasesSection,
     this.allowDisablingAllAlertChannels = true,
   });
 
@@ -96,6 +98,13 @@ class AccessibilityHomeScreen extends StatefulWidget {
 
   final List<LocalQuickPhrasePreview>? initialQuickPhrases;
   final ValueChanged<LocalQuickPhrasePreview>? onQuickPhraseSelected;
+
+  /// Optional subtitle override when embedded with live shared services.
+  final String? heroSubtitle;
+
+  /// Optional replacement widget for the quick-phrases section when backed by
+  /// the shared `QuickPhraseService` and `SpeechCoordinator`.
+  final Widget? quickPhrasesSection;
 
   /// Passed through to [AlertChannelWarningDialog.show].
   final bool allowDisablingAllAlertChannels;
@@ -308,12 +317,13 @@ class _AccessibilityHomeScreenState extends State<AccessibilityHomeScreen> {
                         textTheme: textTheme,
                       ),
                       SizedBox(height: a11y.sectionSpacing),
-                      _buildQuickPhrasesSection(
-                        a11y: a11y,
-                        colors: colors,
-                        textTheme: textTheme,
-                        isWide: isWide,
-                      ),
+                      widget.quickPhrasesSection ??
+                          _buildQuickPhrasesSection(
+                            a11y: a11y,
+                            colors: colors,
+                            textTheme: textTheme,
+                            isWide: isWide,
+                          ),
                     ],
                   ),
                 ),
@@ -367,9 +377,10 @@ class _AccessibilityHomeScreenState extends State<AccessibilityHomeScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Adjust sensory comfort, alert delivery, visual routines, '
-                  'and quick phrases. Local preview controls emit callbacks '
-                  'only until shared services are connected.',
+                  widget.heroSubtitle ??
+                      'Adjust sensory comfort, alert delivery, visual routines, '
+                          'and quick phrases. Local preview controls emit callbacks '
+                          'only until shared services are connected.',
                   style: textTheme.bodyMedium?.copyWith(
                     color: a11y.onHeroMuted,
                   ),

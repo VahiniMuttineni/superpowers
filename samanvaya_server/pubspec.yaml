@@ -31,13 +31,13 @@ serverpod:
       windows: >-
         (if exist web\app rmdir /S /Q web\app)
         & cd /D ..\samanvaya_flutter
-        & set ARGS=web --base-href /
+        & set ARGS=web --base-href / --dart-define=USE_MOCK_SERVICES=false
         && (call flutter build %ARGS% || (flutter clean && call flutter build %ARGS%))
         && xcopy /E /I /Y build\web ..\samanvaya_server\web\app
       posix: |
         rm -rf ../samanvaya_server/web/app
         cd ../samanvaya_flutter
-        set -- web --base-href / --output ../samanvaya_server/web/app
+        set -- web --base-href / --dart-define=USE_MOCK_SERVICES=false --output ../samanvaya_server/web/app
         flutter build "$@" || { flutter clean && flutter build "$@"; }
 
   # Companion Flutter apps that `serverpod start` can launch (Ctrl+R), keyed
