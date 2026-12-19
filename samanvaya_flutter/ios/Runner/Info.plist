@@ -28,6 +28,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Samanvaya uses the camera for real-time object detection, signboard and document reading, and sign-language gesture recognition.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Samanvaya uses your location while the app is open to fetch local weather and environmental advisories. Location history is not saved.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

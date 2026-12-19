@@ -1,0 +1,7 @@
+### Serializable validation error raised by UserPreferencesEndpoint.
+exception: UserPreferencesValidationException
+fields:
+  ### Name of the invalid field.
+  field: String
+  ### Safe, user-facing explanation of the validation failure.
+  message: String

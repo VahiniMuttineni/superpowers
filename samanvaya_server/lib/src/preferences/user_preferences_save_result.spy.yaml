@@ -1,0 +1,7 @@
+### Result of saving or resetting user preferences with optimistic concurrency.
+class: UserPreferencesSaveResult
+fields:
+  ### True when the save was rejected due to a stale or missing expectedVersion.
+  conflict: bool
+  ### The persisted row on success, or the latest server row on conflict.
+  preferences: UserPreferences

@@ -2,7 +2,7 @@
 
 > **Connect Every Sense, Empower Every Ability.**
 >
-> **Status:** Stage 5.3 Database Models & Migration Complete (branch: `integration`). Member 1's shared interfaces, in-memory mocks, DI container, `AppDependenciesScope` shell contract, and `UserPreferences`/`QuickPhrase` Serverpod models + migration (`20261219100158768-preferences-and-quick-phrases`) are implemented and verified locally. RPC endpoints, real backend adapters, navigation, theme, and feature screens are **not** implemented yet.
+> **Status:** Stage 5.5 Real Serverpod-backed Flutter Service Adapters Complete (branch: `integration`). Member 1's shared interfaces, in-memory mocks, DI container, `AppDependenciesScope` shell contract, `UserPreferences`/`QuickPhrase` Serverpod models + migration (`20261219100158768-preferences-and-quick-phrases`), authenticated RPC endpoints, and real Serverpod-backed Flutter adapters with per-user `shared_preferences` caching are implemented and validated. `main.dart` wiring to Member 4's `SamanvayaHomeShell`, navigation, theme, and feature screen integration remain pending.
 
 ## 1. Required Tool Versions
 
@@ -52,14 +52,15 @@ Check out **only** your assigned branch:
 **Goal:** Every member works independently using mocks — **no database migration or Serverpod Cloud deployment required before parallel development starts.**
 
 ### Member 1 Deliverables (`integration`)
-1. [x] `lib/core/config/app_config.dart` & `lib/core/config/app_dependencies.dart` — DI container (`initializeForBootstrap` defaults to mock mode and throws `UnimplementedError` when `useMockServices: false` until real backend adapters exist; includes `dispose()`).
+1. [x] `lib/core/config/app_config.dart` & `lib/core/config/app_dependencies.dart` — DI container (`initializeForBootstrap` defaults to mock mode; `useMockServices: false` wires real Serverpod-backed adapters using `client` from `lib/client.dart` or an injected `serverpodClient` without silently falling back to mocks; includes `dispose()`).
 2. [x] `lib/core/services/preferences_service.dart` & `mock_preferences_service.dart` — offline-first interface & **in-memory** mock (includes `sensoryFriendlyMode`, `simplifiedLayout`, `version`, `simulateRemoteServerUpdate(...)`, conflict-preserving `resolveConflict`, `wouldDisableAllAlerts`, and `dispose()`).
 3. [x] `lib/core/services/quick_phrase_service.dart` & `mock_quick_phrase_service.dart` — abstract interface & **in-memory** mock seeded with 6 English starter AAC phrases (includes validation, ordering, `100`-phrase cap, and `dispose()`).
 4. [x] `lib/core/services/accessibility_profile_service.dart` & `mock_accessibility_profile_service.dart` — guest/profile facade & **in-memory** mock.
 5. [x] `lib/core/services/app_shell_contract.dart` — `AppShellBuilder` typedef & `AppDependenciesScope` (`InheritedWidget`) ready for Member 4's `SamanvayaHomeShell`.
 6. [ ] `lib/main.dart` wiring *(once Member 4 delivers `SamanvayaHomeShell`)*.
 7. [x] Stage 5.3 database models & migration: `user_preferences.spy.yaml`, `quick_phrase.spy.yaml`, and migration `20261219100158768-preferences-and-quick-phrases` (applied to local dev DB; `bigint`/`bigserial` columns verified).
-8. [ ] *(Stage 5.4 follow-up, non-blocking for Checkpoint 1)*: `UserPreferencesEndpoint`, `QuickPhraseEndpoint`, and real Serverpod-backed adapters.
+8. [x] Stage 5.4 backend RPC endpoints: `UserPreferencesEndpoint` (`client.userPreferences`) and `QuickPhraseEndpoint` (`client.quickPhrase`) implemented, generated, and verified with PostgreSQL-backed integration tests.
+9. [x] Stage 5.5 real Serverpod-backed Flutter adapters: `LocalKeyValueStore`, `ServerpodPreferencesService`, `ServerpodQuickPhraseService`, and `ServerpodAccessibilityProfileService` wired into `AppDependencies` for `USE_MOCK_SERVICES=false` with strict guest/user separation, `_sessionEpoch` stale-async guards, `_editRevision` in-flight edit protection, honest offline quick-phrase mutation failures (no mutation queue), and no silent mock fallback.
 
 ### Member 2 Deliverables (`feature/member-2`)
 1. `BlindAssistanceScreen` placeholder entry screen (renders accessible layout with `loading`/`success`/`error`/`unavailable` preview states).
@@ -89,6 +90,14 @@ Check out **only** your assigned branch:
 | `flutter_tts` | `4.2.5` | Member 2 (`AnnouncementService`), Member 3 (`CommunicationTtsService`) | MIT | Android, iOS, Web, macOS, Windows | Shared TTS engine; Android 11+ `<queries>` `TTS_SERVICE` configured |
 | `google_mlkit_text_recognition` | `1.0.3` | Member 2 (`OcrService`) | MIT (plugin) / ML Kit ToS | Android (`21+`), iOS (`15.0+`) | On-device Latin/script OCR; fallback to unavailable/mock on web/desktop |
 | `tflite_flutter` | `0.12.1` | Member 2 (`ObjectDetectionService`) | Apache-2.0 | Android (`26+`), iOS (`12.0+`, physical device recommended), macOS, Windows, Linux | Selected over `google_mlkit_object_detection` for explicit `"person"` & COCO obstacle labels |
+| `web` | `1.1.1` *(direct `>=1.1.0 <1.1.2`)* | Member 3 (avatar Web bridge) | BSD-3-Clause | Web | Previously transitive (`1.1.2`); constrained for Dart `3.12.2` (`sdk: ^3.4.0`) |
+| `webview_flutter` | `4.13.1` *(direct `>=4.10.0 <4.14.0`)* | Member 3 (`SignAvatarService` mobile/macOS renderer) | BSD-3-Clause | Android (`19+`), iOS (`12.0+`), macOS | Does **not** support Web; local lockfile resolved transitive `webview_flutter_wkwebview: 3.27.2` (`flutter: >=3.47.0`) on Flutter `3.50.3` |
+| `geolocator` | `14.2.0` | Member 4 (`LocationService`) | MIT | Android, iOS, Web, macOS, Windows, Linux | Foreground-only location (`ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION`, `NSLocationWhenInUseUsageDescription`); **no background tracking** |
+| `http` | `1.7.0` *(direct `^1.6.0`)* | Member 4 (`WeatherService`) | BSD-3-Clause | All platforms | Previously transitive; promoted to direct dep (`sdk: ^3.5.0`) for Open-Meteo HTTPS requests |
+| `sensors_plus` | `7.1.1` | Member 4 (`MotionSensorService`, optional) | BSD-3-Clause | Android, iOS, Web (partial) | Optional motion sensing; gracefully returns unavailable on devices/browsers without sensors |
+| `shared_preferences` | `2.5.6` | Member 1 (`PreferencesService`), Member 4 (`VisualScheduleService`, guest phrases) | BSD-3-Clause | Android, iOS, Web, macOS, Windows, Linux | Lightweight local cache; local lockfile resolved transitive `shared_preferences_foundation: 2.6.2` (`flutter: >=3.47.0`) on Flutter `3.50.3` |
+
+> **Transitive CI lockfile limitation:** All direct plugins satisfy Flutter `3.44.4` / Dart `3.12.2`, but `pubspec.lock` is generated on local Flutter `3.50.3` / Dart `3.14.3`, pinning transitive `shared_preferences_foundation 2.6.2`, `webview_flutter_wkwebview 3.27.2`, and 11 pre-existing packages requiring Dart `>=3.13` / Flutter `>=3.47`. CI running `flutter pub get` (without `--enforce-lockfile`) re-resolves transitives dynamically; regenerate `pubspec.lock` on Flutter `3.44.4` or align CI to `3.50.3` in a dedicated PR if strict lockfile enforcement is needed.
 
 ### Object Detection Runtime Comparison (`google_mlkit_object_detection` vs `tflite_flutter`)
 - **`google_mlkit_object_detection` (`^1.0.3`):** Base model only emits 5 coarse categories (`Home good`, `Fashion good`, `Food`, `Place`, `Plant`) — does **not** label `"person"`, `"chair"`, or specific obstacles without a custom `.tflite` model; Android/iOS only.
@@ -98,10 +107,8 @@ Check out **only** your assigned branch:
 
 | Candidate Area | Consumer(s) | Status |
 | --- | --- | --- |
-| `shared_preferences` | Member 1 (`PreferencesService`), Member 4 (guest phrases, local visual schedules) | Pending approval |
 | Speech-to-text plugin | Member 3 (`SpeechToTextService`) | Pending platform check (+ `RECORD_AUDIO` / `NSMicrophoneUsageDescription` / `NSSpeechRecognitionUsageDescription`) |
-| 3D avatar / animation format | Member 3 (`assets/avatar/`, `assets/sign_animations/`) | Pending asset size/web check |
-| Location, HTTP/weather, motion sensors | Member 4 | Pending review (+ foreground location permissions) |
+| 3D avatar / animation assets (`assets/avatar/`, `assets/sign_animations/`) | Member 3 | **Pending assets & licensing** (folders contain `.gitkeep` only; not declared in `pubspec.yaml` yet) |
 
 > **Haptics note:** Built-in Flutter `HapticFeedback` is already used by Member 2's `FlutterHapticFeedbackService` — no duplicate vibration plugin required. Android `VIBRATE` permission is already configured.
 

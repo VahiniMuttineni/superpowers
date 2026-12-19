@@ -15,6 +15,16 @@ import 'dart:async' as _ida;
 import 'dart:io' as _idi;
 import 'package:samanvaya_server/src/generated/greetings/greeting.dart'
     as _iiyp3d3a;
+import 'package:samanvaya_server/src/generated/preferences/user_preferences.dart'
+    as _iqrk6uih;
+import 'package:samanvaya_server/src/generated/preferences/user_preferences_input.dart'
+    as _i0meqnnr;
+import 'package:samanvaya_server/src/generated/preferences/user_preferences_save_result.dart'
+    as _i31pe88k;
+import 'package:samanvaya_server/src/generated/quick_phrases/quick_phrase.dart'
+    as _iffcrbtr;
+import 'package:samanvaya_server/src/generated/quick_phrases/quick_phrase_input.dart'
+    as _io1kxh53;
 import 'package:serverpod/serverpod.dart' as _is;
 import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
     as _iacs;
@@ -159,6 +169,10 @@ class TestEndpoints {
   late final _JwtRefreshEndpoint jwtRefresh;
 
   late final _GreetingEndpoint greeting;
+
+  late final _UserPreferencesEndpoint userPreferences;
+
+  late final _QuickPhraseEndpoint quickPhrase;
 }
 
 class _InternalTestEndpoints extends TestEndpoints
@@ -177,6 +191,14 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     greeting = _GreetingEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    userPreferences = _UserPreferencesEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    quickPhrase = _QuickPhraseEndpoint(
       endpoints,
       serializationManager,
     );
@@ -667,6 +689,254 @@ class _GreetingEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_iiyp3d3a.Greeting>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _UserPreferencesEndpoint {
+  _UserPreferencesEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<_iqrk6uih.UserPreferences> getMyPreferences(
+    _ist.TestSessionBuilder sessionBuilder,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'userPreferences',
+            method: 'getMyPreferences',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'userPreferences',
+          methodName: 'getMyPreferences',
+          parameters: _ist.testObjectToJson({}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iqrk6uih.UserPreferences>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i31pe88k.UserPreferencesSaveResult> saveMyPreferences(
+    _ist.TestSessionBuilder sessionBuilder,
+    _i0meqnnr.UserPreferencesInput input,
+    int? expectedVersion,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'userPreferences',
+            method: 'saveMyPreferences',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'userPreferences',
+          methodName: 'saveMyPreferences',
+          parameters: _ist.testObjectToJson({
+            'input': input,
+            'expectedVersion': expectedVersion,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i31pe88k.UserPreferencesSaveResult>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i31pe88k.UserPreferencesSaveResult> resetMyPreferences(
+    _ist.TestSessionBuilder sessionBuilder,
+    int? expectedVersion,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'userPreferences',
+            method: 'resetMyPreferences',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'userPreferences',
+          methodName: 'resetMyPreferences',
+          parameters: _ist.testObjectToJson({
+            'expectedVersion': expectedVersion,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i31pe88k.UserPreferencesSaveResult>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _QuickPhraseEndpoint {
+  _QuickPhraseEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<List<_iffcrbtr.QuickPhrase>> listMyPhrases(
+    _ist.TestSessionBuilder sessionBuilder, {
+    String? category,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'quickPhrase',
+            method: 'listMyPhrases',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'quickPhrase',
+          methodName: 'listMyPhrases',
+          parameters: _ist.testObjectToJson({'category': category}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_iffcrbtr.QuickPhrase>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iffcrbtr.QuickPhrase> createPhrase(
+    _ist.TestSessionBuilder sessionBuilder,
+    _io1kxh53.QuickPhraseInput input,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'quickPhrase',
+            method: 'createPhrase',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'quickPhrase',
+          methodName: 'createPhrase',
+          parameters: _ist.testObjectToJson({'input': input}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iffcrbtr.QuickPhrase>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iffcrbtr.QuickPhrase> updatePhrase(
+    _ist.TestSessionBuilder sessionBuilder,
+    int id,
+    _io1kxh53.QuickPhraseInput input,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'quickPhrase',
+            method: 'updatePhrase',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'quickPhrase',
+          methodName: 'updatePhrase',
+          parameters: _ist.testObjectToJson({
+            'id': id,
+            'input': input,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iffcrbtr.QuickPhrase>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> deletePhrase(
+    _ist.TestSessionBuilder sessionBuilder,
+    int id,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'quickPhrase',
+            method: 'deletePhrase',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'quickPhrase',
+          methodName: 'deletePhrase',
+          parameters: _ist.testObjectToJson({'id': id}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
