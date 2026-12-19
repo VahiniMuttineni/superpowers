@@ -1,0 +1,5 @@
+### Supported pedestrian routing profiles for OpenRouteService.
+enum: RoutingProfile
+values:
+  - walking
+  - wheelchair

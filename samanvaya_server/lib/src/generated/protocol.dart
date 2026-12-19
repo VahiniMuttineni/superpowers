@@ -29,6 +29,14 @@ import 'quick_phrases/quick_phrase_api_limit_exception.dart' as _i224ig9j;
 import 'quick_phrases/quick_phrase_api_not_found_exception.dart' as _i3xf99t5;
 import 'quick_phrases/quick_phrase_api_validation_exception.dart' as _is48b76r;
 import 'quick_phrases/quick_phrase_input.dart' as _idgmnvam;
+import 'routing/route_point.dart' as _isqtfus6;
+import 'routing/route_request.dart' as _iwiumlaa;
+import 'routing/route_response.dart' as _i79m4iod;
+import 'routing/route_step.dart' as _iq4rlwz7;
+import 'routing/routing_profile.dart' as _imajzwtl;
+import 'routing/routing_rate_limit_exception.dart' as _ii26m3qy;
+import 'routing/routing_unavailable_exception.dart' as _i1t996in;
+import 'routing/routing_validation_exception.dart' as _imcs772r;
 export 'greetings/greeting.dart';
 export 'preferences/user_preferences.dart';
 export 'preferences/user_preferences_input.dart';
@@ -39,6 +47,14 @@ export 'quick_phrases/quick_phrase_api_limit_exception.dart';
 export 'quick_phrases/quick_phrase_api_not_found_exception.dart';
 export 'quick_phrases/quick_phrase_api_validation_exception.dart';
 export 'quick_phrases/quick_phrase_input.dart';
+export 'routing/route_point.dart';
+export 'routing/route_request.dart';
+export 'routing/route_response.dart';
+export 'routing/route_step.dart';
+export 'routing/routing_profile.dart';
+export 'routing/routing_rate_limit_exception.dart';
+export 'routing/routing_unavailable_exception.dart';
+export 'routing/routing_validation_exception.dart';
 
 class Protocol extends _is.DatabaseSerializationManager
     implements _is.DatabaseProtocolDeserializationProvider {
@@ -63,6 +79,14 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i3xf99t5.QuickPhraseApiNotFoundException>,
           _is.getType<_is48b76r.QuickPhraseApiValidationException>,
           _is.getType<_idgmnvam.QuickPhraseInput>,
+          _is.getType<_isqtfus6.RoutePoint>,
+          _is.getType<_iwiumlaa.RouteRequest>,
+          _is.getType<_i79m4iod.RouteResponse>,
+          _is.getType<_iq4rlwz7.RouteStep>,
+          _is.getType<_imajzwtl.RoutingProfile>,
+          _is.getType<_ii26m3qy.RoutingRateLimitException>,
+          _is.getType<_i1t996in.RoutingUnavailableException>,
+          _is.getType<_imcs772r.RoutingValidationException>,
           _is.getType<_izw8z7ou.Greeting?>,
           _is.getType<_i9i0ukmg.UserPreferences?>,
           _is.getType<_iv42mxsc.UserPreferencesInput?>,
@@ -73,6 +97,16 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i3xf99t5.QuickPhraseApiNotFoundException?>,
           _is.getType<_is48b76r.QuickPhraseApiValidationException?>,
           _is.getType<_idgmnvam.QuickPhraseInput?>,
+          _is.getType<_isqtfus6.RoutePoint?>,
+          _is.getType<_iwiumlaa.RouteRequest?>,
+          _is.getType<_i79m4iod.RouteResponse?>,
+          _is.getType<_iq4rlwz7.RouteStep?>,
+          _is.getType<_imajzwtl.RoutingProfile?>,
+          _is.getType<_ii26m3qy.RoutingRateLimitException?>,
+          _is.getType<_i1t996in.RoutingUnavailableException?>,
+          _is.getType<_imcs772r.RoutingValidationException?>,
+          _is.getType<List<_isqtfus6.RoutePoint>>,
+          _is.getType<List<_iq4rlwz7.RouteStep>>,
           _is.getType<List<_iffcrbtr.QuickPhrase>>,
         ],
         modules: const [
@@ -91,6 +125,14 @@ class Protocol extends _is.DatabaseSerializationManager
           'QuickPhraseApiNotFoundException',
           'QuickPhraseApiValidationException',
           'QuickPhraseInput',
+          'RoutePoint',
+          'RouteRequest',
+          'RouteResponse',
+          'RouteStep',
+          'RoutingProfile',
+          'RoutingRateLimitException',
+          'RoutingUnavailableException',
+          'RoutingValidationException',
         ],
       );
 
@@ -428,6 +470,30 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _idgmnvam.QuickPhraseInput) {
       return _idgmnvam.QuickPhraseInput.fromJson(data) as T;
     }
+    if (t == _isqtfus6.RoutePoint) {
+      return _isqtfus6.RoutePoint.fromJson(data) as T;
+    }
+    if (t == _iwiumlaa.RouteRequest) {
+      return _iwiumlaa.RouteRequest.fromJson(data) as T;
+    }
+    if (t == _i79m4iod.RouteResponse) {
+      return _i79m4iod.RouteResponse.fromJson(data) as T;
+    }
+    if (t == _iq4rlwz7.RouteStep) {
+      return _iq4rlwz7.RouteStep.fromJson(data) as T;
+    }
+    if (t == _imajzwtl.RoutingProfile) {
+      return _imajzwtl.RoutingProfile.fromJson(data) as T;
+    }
+    if (t == _ii26m3qy.RoutingRateLimitException) {
+      return _ii26m3qy.RoutingRateLimitException.fromJson(data) as T;
+    }
+    if (t == _i1t996in.RoutingUnavailableException) {
+      return _i1t996in.RoutingUnavailableException.fromJson(data) as T;
+    }
+    if (t == _imcs772r.RoutingValidationException) {
+      return _imcs772r.RoutingValidationException.fromJson(data) as T;
+    }
     if (t == _is.getType<_izw8z7ou.Greeting?>()) {
       return (data != null ? _izw8z7ou.Greeting.fromJson(data) : null) as T;
     }
@@ -478,6 +544,53 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _idgmnvam.QuickPhraseInput.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_isqtfus6.RoutePoint?>()) {
+      return (data != null ? _isqtfus6.RoutePoint.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iwiumlaa.RouteRequest?>()) {
+      return (data != null ? _iwiumlaa.RouteRequest.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i79m4iod.RouteResponse?>()) {
+      return (data != null ? _i79m4iod.RouteResponse.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_iq4rlwz7.RouteStep?>()) {
+      return (data != null ? _iq4rlwz7.RouteStep.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_imajzwtl.RoutingProfile?>()) {
+      return (data != null ? _imajzwtl.RoutingProfile.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ii26m3qy.RoutingRateLimitException?>()) {
+      return (data != null
+              ? _ii26m3qy.RoutingRateLimitException.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_i1t996in.RoutingUnavailableException?>()) {
+      return (data != null
+              ? _i1t996in.RoutingUnavailableException.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_imcs772r.RoutingValidationException?>()) {
+      return (data != null
+              ? _imcs772r.RoutingValidationException.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == List<_isqtfus6.RoutePoint>) {
+      return (data as List)
+              .map((e) => deserialize<_isqtfus6.RoutePoint>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_iq4rlwz7.RouteStep>) {
+      return (data as List)
+              .map((e) => deserialize<_iq4rlwz7.RouteStep>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_iffcrbtr.QuickPhrase>) {
       return (data as List)
               .map((e) => deserialize<_iffcrbtr.QuickPhrase>(e))
@@ -512,6 +625,14 @@ class Protocol extends _is.DatabaseSerializationManager
       _is48b76r.QuickPhraseApiValidationException =>
         'QuickPhraseApiValidationException',
       _idgmnvam.QuickPhraseInput => 'QuickPhraseInput',
+      _isqtfus6.RoutePoint => 'RoutePoint',
+      _iwiumlaa.RouteRequest => 'RouteRequest',
+      _i79m4iod.RouteResponse => 'RouteResponse',
+      _iq4rlwz7.RouteStep => 'RouteStep',
+      _imajzwtl.RoutingProfile => 'RoutingProfile',
+      _ii26m3qy.RoutingRateLimitException => 'RoutingRateLimitException',
+      _i1t996in.RoutingUnavailableException => 'RoutingUnavailableException',
+      _imcs772r.RoutingValidationException => 'RoutingValidationException',
       _ => null,
     };
   }
@@ -546,6 +667,22 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'QuickPhraseApiValidationException';
       case _idgmnvam.QuickPhraseInput():
         return 'QuickPhraseInput';
+      case _isqtfus6.RoutePoint():
+        return 'RoutePoint';
+      case _iwiumlaa.RouteRequest():
+        return 'RouteRequest';
+      case _i79m4iod.RouteResponse():
+        return 'RouteResponse';
+      case _iq4rlwz7.RouteStep():
+        return 'RouteStep';
+      case _imajzwtl.RoutingProfile():
+        return 'RoutingProfile';
+      case _ii26m3qy.RoutingRateLimitException():
+        return 'RoutingRateLimitException';
+      case _i1t996in.RoutingUnavailableException():
+        return 'RoutingUnavailableException';
+      case _imcs772r.RoutingValidationException():
+        return 'RoutingValidationException';
     }
     className = _iais.Protocol().getClassNameForObject(data);
     if (className != null) {
@@ -607,6 +744,30 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'QuickPhraseInput') {
       return deserialize<_idgmnvam.QuickPhraseInput>(data['data']);
+    }
+    if (dataClassName == 'RoutePoint') {
+      return deserialize<_isqtfus6.RoutePoint>(data['data']);
+    }
+    if (dataClassName == 'RouteRequest') {
+      return deserialize<_iwiumlaa.RouteRequest>(data['data']);
+    }
+    if (dataClassName == 'RouteResponse') {
+      return deserialize<_i79m4iod.RouteResponse>(data['data']);
+    }
+    if (dataClassName == 'RouteStep') {
+      return deserialize<_iq4rlwz7.RouteStep>(data['data']);
+    }
+    if (dataClassName == 'RoutingProfile') {
+      return deserialize<_imajzwtl.RoutingProfile>(data['data']);
+    }
+    if (dataClassName == 'RoutingRateLimitException') {
+      return deserialize<_ii26m3qy.RoutingRateLimitException>(data['data']);
+    }
+    if (dataClassName == 'RoutingUnavailableException') {
+      return deserialize<_i1t996in.RoutingUnavailableException>(data['data']);
+    }
+    if (dataClassName == 'RoutingValidationException') {
+      return deserialize<_imcs772r.RoutingValidationException>(data['data']);
     }
     if (dataClassName.startsWith('serverpod_auth_idp.')) {
       return _iais.Protocol().deserializeByClassName({

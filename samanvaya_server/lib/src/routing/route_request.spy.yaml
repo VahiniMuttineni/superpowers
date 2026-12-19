@@ -1,0 +1,11 @@
+### Ephemeral route calculation request (non-table DTO; never persisted).
+class: RouteRequest
+fields:
+  ### Starting geographic coordinate.
+  origin: RoutePoint
+  ### Destination geographic coordinate.
+  destination: RoutePoint
+  ### Desired pedestrian routing profile.
+  profile: RoutingProfile
+  ### Optional BCP-47 language tag for turn-by-turn instructions.
+  language: String, default='en'

@@ -1,0 +1,7 @@
+### Ephemeral geographic coordinate pair (non-table DTO; never persisted).
+class: RoutePoint
+fields:
+  ### Latitude in decimal degrees (-90 to 90).
+  latitude: double
+  ### Longitude in decimal degrees (-180 to 180).
+  longitude: double

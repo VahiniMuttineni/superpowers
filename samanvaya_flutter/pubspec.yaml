@@ -31,12 +31,14 @@ dependencies:
   cupertino_icons: ^1.0.5
   flutter:
     sdk: flutter
+  flutter_map: ^8.4.0
   flutter_tts: ^4.2.5
   # Environmental & local persistence plugins (Member 4 & shared offline cache; Member 1 managed)
   geolocator: ^14.2.0
   google_fonts: ^8.1.0
   google_mlkit_text_recognition: ^1.0.3
   http: ^1.6.0
+  latlong2: ^0.10.1
   samanvaya_client:
     path: ../samanvaya_client
   sensors_plus: ^7.1.0

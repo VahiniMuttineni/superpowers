@@ -25,6 +25,10 @@ import 'package:samanvaya_server/src/generated/quick_phrases/quick_phrase.dart'
     as _iffcrbtr;
 import 'package:samanvaya_server/src/generated/quick_phrases/quick_phrase_input.dart'
     as _io1kxh53;
+import 'package:samanvaya_server/src/generated/routing/route_request.dart'
+    as _izzy0qg0;
+import 'package:samanvaya_server/src/generated/routing/route_response.dart'
+    as _iplzom78;
 import 'package:serverpod/serverpod.dart' as _is;
 import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
     as _iacs;
@@ -173,6 +177,8 @@ class TestEndpoints {
   late final _UserPreferencesEndpoint userPreferences;
 
   late final _QuickPhraseEndpoint quickPhrase;
+
+  late final _RoutingEndpoint routing;
 }
 
 class _InternalTestEndpoints extends TestEndpoints
@@ -199,6 +205,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     quickPhrase = _QuickPhraseEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    routing = _RoutingEndpoint(
       endpoints,
       serializationManager,
     );
@@ -937,6 +947,48 @@ class _QuickPhraseEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _RoutingEndpoint {
+  _RoutingEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<_iplzom78.RouteResponse> computeRoute(
+    _ist.TestSessionBuilder sessionBuilder,
+    _izzy0qg0.RouteRequest request,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'routing',
+            method: 'computeRoute',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'routing',
+          methodName: 'computeRoute',
+          parameters: _ist.testObjectToJson({'request': request}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iplzom78.RouteResponse>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

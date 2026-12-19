@@ -1,0 +1,7 @@
+### Serializable rate-limit error raised when a user exceeds routing quotas.
+exception: RoutingRateLimitException
+fields:
+  ### Minimum seconds to wait before retrying.
+  retryAfterSeconds: int
+  ### Safe, user-facing explanation.
+  message: String

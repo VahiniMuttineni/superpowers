@@ -1,0 +1,19 @@
+### Ephemeral route calculation result (non-table DTO; never persisted).
+class: RouteResponse
+fields:
+  ### Profile used to compute the route.
+  profile: RoutingProfile
+  ### Total route distance in meters as reported by the provider.
+  distanceMeters: double
+  ### Total estimated duration in seconds as reported by the provider.
+  durationSeconds: double
+  ### Ordered route polyline coordinates.
+  geometry: List<RoutePoint>
+  ### Ordered turn-by-turn instructions from the provider.
+  steps: List<RouteStep>
+  ### Routing provider identifier (e.g. openrouteservice).
+  provider: String
+  ### Mandatory visible attribution text required by the provider license.
+  attribution: String
+  ### Non-certification disclaimer for wheelchair-oriented routes.
+  accessibilityNotice: String?

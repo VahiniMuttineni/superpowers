@@ -24,3 +24,5 @@ quickPhrase:
   - createPhrase:
   - updatePhrase:
   - deletePhrase:
+routing:
+  - computeRoute:

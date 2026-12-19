@@ -249,3 +249,24 @@ Shared packages installed (`samanvaya_flutter/pubspec.yaml`):
   cd samanvaya_server
   dart test
   ```
+
+## 9. Member 4 Interactive GPS Enhancement Handoff (Phase A)
+
+- **Approved shared dependencies** (added by Member 1; verify no extra overrides):
+  - `samanvaya_flutter/pubspec.yaml`: `flutter_map: ^8.4.0`, `latlong2: ^0.10.1`
+  - `samanvaya_server/pubspec.yaml`: `http: ^1.6.0`
+- **Secret setup (server-side only — never in Flutter or Git):**
+  - Local dev: add `openRouteServiceApiKey: "<your-key>"` under `development:` in gitignored `samanvaya_server/config/passwords.yaml`.
+  - Serverpod Cloud: set `SERVERPOD_PASSWORD_openRouteServiceApiKey` in Serverpod Cloud secrets manually (do not commit).
+- **Files Member 4 may modify on `enhancement/member-4-interactive-gps`:**
+  - `samanvaya_flutter/lib/features/environmental/**`
+  - `samanvaya_flutter/test/features/environmental/**`
+  - *(Do NOT modify `lib/core/`, `lib/main.dart`, `samanvaya_server/`, `samanvaya_client/`, `pubspec.yaml`, Member 2, or Member 3 files without Member 1 approval.)*
+- **Required UX & policy safeguards for Member 4:**
+  - Display `© OpenStreetMap contributors` on the map and `route.attribution` next to route results.
+  - Send a descriptive custom `User-Agent` on native tile requests (note: browsers ignore custom `User-Agent` on Flutter Web).
+  - Never implement keystroke autocomplete against public Nominatim; invoke `DestinationSearchService.search` only on explicit submit.
+  - Display `route.accessibilityNotice` clearly for `RoutingMode.wheelchair` — never claim routes are certified accessible or obstacle-free.
+  - Disclose transiently before routing that origin/destination coordinates are sent to OpenRouteService to calculate the route (never saved locally or in PostgreSQL).
+  - Prompt guests cleanly to sign in for live routes (`RoutingUnavailableError(reason: 'auth_required')`).
+  - Support high contrast, `textScale`, `reduceMotion`, accessible text step list, and explicit `SpeechCoordinator` read-aloud.

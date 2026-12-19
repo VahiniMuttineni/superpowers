@@ -1,0 +1,11 @@
+### Single turn-by-turn routing instruction returned by the routing provider.
+class: RouteStep
+fields:
+  ### Human-readable instruction from the routing provider.
+  instruction: String
+  ### Step distance in meters as reported by the provider.
+  distanceMeters: double
+  ### Step duration in seconds as reported by the provider.
+  durationSeconds: double
+  ### Optional provider maneuver type code.
+  maneuverType: int?

@@ -1,0 +1,7 @@
+### Serializable validation error raised by RoutingEndpoint.
+exception: RoutingValidationException
+fields:
+  ### Name of the invalid field (never contains raw coordinate values).
+  field: String
+  ### Safe, user-facing validation message.
+  message: String

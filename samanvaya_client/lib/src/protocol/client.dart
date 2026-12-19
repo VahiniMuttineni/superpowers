@@ -24,6 +24,10 @@ import 'package:samanvaya_client/src/protocol/quick_phrases/quick_phrase.dart'
     as _igtkzr7e;
 import 'package:samanvaya_client/src/protocol/quick_phrases/quick_phrase_input.dart'
     as _ib4v9scy;
+import 'package:samanvaya_client/src/protocol/routing/route_request.dart'
+    as _ifmqk2q0;
+import 'package:samanvaya_client/src/protocol/routing/route_response.dart'
+    as _i58qjqgl;
 import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart'
     as _iacc;
 import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
@@ -495,6 +499,36 @@ class EndpointQuickPhrase extends _isc.EndpointRef {
   );
 }
 
+/// Authenticated RPC endpoint for pedestrian and wheelchair-oriented routing.
+///
+/// Security & privacy invariants:
+/// - Requires authentication (`requireLogin => true`) to protect the shared
+///   routing quota.
+/// - Reads `openRouteServiceApiKey` exclusively from server-side managed
+///   secrets (`session.passwords['openRouteServiceApiKey']` /
+///   `SERVERPOD_PASSWORD_openRouteServiceApiKey`).
+/// - Never persists GPS coordinates, destinations, or route history.
+/// - Never logs raw coordinates, destinations, API keys, or upstream payloads.
+///   Framework-level `serverpod_session_log` records only endpoint/method/user/
+///   timing metadata — do NOT log `request` arguments here.
+/// {@category Endpoint}
+class EndpointRouting extends _isc.EndpointRef {
+  EndpointRouting(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'routing';
+
+  /// Computes an ephemeral walking or wheelchair-oriented route between
+  /// `request.origin` and `request.destination`.
+  _ida.Future<_i58qjqgl.RouteResponse> computeRoute(
+    _ifmqk2q0.RouteRequest request,
+  ) => caller.callServerEndpoint<_i58qjqgl.RouteResponse>(
+    'routing',
+    'computeRoute',
+    {'request': request},
+  );
+}
+
 class Modules {
   Modules(Client client) : _client = client;
 
@@ -545,6 +579,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointQuickPhrase quickPhrase = EndpointQuickPhrase(this);
 
+  late final EndpointRouting routing = EndpointRouting(this);
+
   late final Modules modules = Modules(this);
 
   @override
@@ -554,6 +590,7 @@ class Client extends _isc.ServerpodClientShared {
     'greeting': greeting,
     'userPreferences': userPreferences,
     'quickPhrase': quickPhrase,
+    'routing': routing,
   };
 
   @override

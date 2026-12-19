@@ -14,6 +14,8 @@ import 'package:samanvaya_server/src/generated/preferences/user_preferences_inpu
     as _i0meqnnr;
 import 'package:samanvaya_server/src/generated/quick_phrases/quick_phrase_input.dart'
     as _io1kxh53;
+import 'package:samanvaya_server/src/generated/routing/route_request.dart'
+    as _izzy0qg0;
 import 'package:serverpod/serverpod.dart' as _is;
 import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
     as _iacs;
@@ -24,6 +26,7 @@ import '../auth/jwt_refresh_endpoint.dart' as _inwq3ztq;
 import '../greetings/greeting_endpoint.dart' as _il624ik7;
 import '../preferences/user_preferences_endpoint.dart' as _ic19fj7b;
 import '../quick_phrases/quick_phrase_endpoint.dart' as _i2alyjx0;
+import '../routing/routing_endpoint.dart' as _ivjydyye;
 
 class Endpoints extends _is.EndpointDispatch {
   @override
@@ -66,6 +69,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'quickPhrase',
+          null,
+        ),
+      'routing': _ivjydyye.RoutingEndpoint()
+        ..initialize(
+          server,
+          'routing',
           null,
         ),
     };
@@ -543,6 +552,31 @@ class Endpoints extends _is.EndpointDispatch {
                         session,
                         params['id'],
                       ),
+        ),
+      },
+    );
+    connectors['routing'] = _is.EndpointConnector(
+      name: 'routing',
+      endpoint: endpoints['routing']!,
+      methodConnectors: {
+        'computeRoute': _is.MethodConnector(
+          name: 'computeRoute',
+          params: {
+            'request': _is.ParameterDescription(
+              name: 'request',
+              type: _is.getType<_izzy0qg0.RouteRequest>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['routing'] as _ivjydyye.RoutingEndpoint)
+                  .computeRoute(
+                    session,
+                    params['request'],
+                  ),
         ),
       },
     );
