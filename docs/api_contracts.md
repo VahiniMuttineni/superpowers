@@ -1,8 +1,8 @@
 # API & Service Contracts — Samanvaya
 
-> **Status:** Stage 4.4 Official Hybrid Integration Contracts (branch: `integration`).
+> **Status:** Stage 5.2 Shared Core Interfaces & Mocks Implemented (branch: `integration`).
 >
-> Only the baseline Serverpod endpoints exist in code today. All planned Serverpod endpoints, local Dart interfaces, and external provider contracts below are documentation specifications — **no feature code or AI models are implemented yet.**
+> Member 1's shared Flutter interfaces, in-memory mocks, and DI container are implemented in `samanvaya_flutter/lib/core/`. Serverpod backend endpoints (`UserPreferencesEndpoint`, `QuickPhraseEndpoint`) and feature modules are **not** implemented yet. Requesting `AppConfig(useMockServices: false)` throws `UnimplementedError` instead of silently falling back to mocks.
 
 ## 1. Contract Classification Legend
 
@@ -80,10 +80,10 @@ Existing DTO: `Greeting` (`samanvaya_server/lib/src/greetings/greeting.spy.yaml`
 - **Permissions / offline:** No device permissions. Offline/guest reads default starter phrases + local edits via `QuickPhraseService`.
 - **Mock:** `MockQuickPhraseService` seeded with starter English AAC phrases.
 
-### 3.4 Shared `PreferencesService` & DI Contract (Local Dart Interface)
+### 3.4 Shared `PreferencesService` & DI Contract (Implemented — Local Dart Interface)
 - **Kind:** Local Dart interface (`samanvaya_flutter/lib/core/services/preferences_service.dart`)
 - **Owner:** Member 1 | **Consumers:** Member 4 (editor UI & theme), Member 2 (alert/TTS flags), Member 3 (caption/TTS flags)
-- **Proposed Dart interface:**
+- **Implemented Dart interface:**
   ```dart
   abstract interface class PreferencesService {
     ValueListenable<PreferencesState> get state;
@@ -93,13 +93,20 @@ Existing DTO: `Greeting` (`samanvaya_server/lib/src/greetings/greeting.spy.yaml`
     Future<void> resetToDefaults();
     Future<void> syncWithServer();
     bool wouldDisableAllAlerts(UserPreferencesDraft draft);
+    void dispose();
   }
   ```
-- **Models:** `UserPreferencesDraft` (immutable value object mirroring all editable fields), `PreferencesState` (`current`, `baseServerVersion?`, `isDirty`, `isSyncing`, `conflictServerCopy?`, `errorMessage?`).
+- **Models:** `UserPreferencesDraft` (editable fields), `UserPreferencesSnapshot` (temporary client snapshot until Stage 5 generated `UserPreferences` model lands), `PreferencesState` (`current`, `baseServerVersion?`, `isDirty`, `isSyncing`, `conflictServerCopy?`, `errorMessage?`), `PreferencesValidation`, `PreferencesValidationException`.
 - **Validation / errors:** Clamps/validates locally before writing cache; preserves `isDirty = true` on network error; exposes `conflictServerCopy` without dropping local edits.
-- **Permissions / offline:** None. 100% offline-first (evaluating `shared_preferences`).
-- **Mock:** `MockPreferencesService` (in-memory, instant updates, simulated conflict toggle for tests).
-- **DI contract:** Member 1 constructs shared service instances (and mock vs. real flags) in `main.dart` bootstrap and passes them into Member 4's app shell via a clean `AppDependencies` container object (`lib/core/config/app_dependencies.dart`).
+- **Lifecycle:** Always call `dispose()` (or `AppDependencies.dispose()`) during teardown/tests to release `ValueNotifier` resources.
+- **Permissions / offline:** None. 100% offline-first.
+- **Mock (implemented):** `MockPreferencesService` is **in-memory only** (does not persist across restarts) and exposes `simulateOffline` and `simulateRemoteServerUpdate(...)` for tests.
+- **DI & shell contract (implemented):**
+  - `AppConfig` (`lib/core/config/app_config.dart`) — defaults `useMockServices: true`, `defaultLocale: 'en'`.
+  - `AppDependencies` (`lib/core/config/app_dependencies.dart`) — holds `preferencesService`, `quickPhraseService`, `accessibilityProfileService`, `isMockMode`, `AppDependencies.mock(...)`, `initializeForBootstrap(...)`, and `dispose()`. **Real backend mode is not implemented yet;** `useMockServices: false` throws `UnimplementedError`.
+  - `AppShellBuilder` & `AppDependenciesScope` (`lib/core/services/app_shell_contract.dart`) — bootstrap integration contract for Member 4's application shell.
+
+> Note: `QuickPhraseService` (`lib/core/services/quick_phrase_service.dart`, with `dispose()`) and `AccessibilityProfileService` (`lib/core/services/accessibility_profile_service.dart`) are also implemented with in-memory mocks (`MockQuickPhraseService`, `MockAccessibilityProfileService`).
 
 ---
 
@@ -133,8 +140,8 @@ All local feature controllers expose four explicit states:
   ```
 - **Models:** `CameraStatus` (`uninitialized`, `loading`, `ready`, `permissionDenied`, `unavailable`, `error`), `CameraFrame` (ephemeral in-memory bytes/metadata — never saved to disk or DB).
 - **Validation / errors:** Handles denied/permanently-denied permission and missing camera hardware gracefully.
-- **Permissions:** Camera (Member 1 adds platform manifest/plist entries).
-- **Offline:** 100% offline. **Mock:** `MockCameraService` producing synthetic frames. **Deps:** Platform camera plugin (pending Member 1 approval).
+- **Permissions:** Camera (`CAMERA` + `NSCameraUsageDescription`, managed by Member 1). **Plugin:** `camera: 0.12.2` (shared with Member 3).
+- **Offline:** 100% offline. **Mock:** `MockCameraService` producing synthetic frames.
 
 ### 5.2 `ObjectDetectionService`
 - **Owner:** Member 2 | **Consumers:** Member 2 | **Kind:** Local Dart interface (on-device AI)
@@ -148,7 +155,8 @@ All local feature controllers expose four explicit states:
   ```
 - **Models:** `DetectedItem` (`label: String`, `category: DetectedCategory` [object, person, obstacle], `confidence: double`, `relativePosition: RelativePosition` [left, center, right], `proximityHint: ProximityLevel` [near, medium, far, unknown]), `DetectionResult` (`items: List<DetectedItem>`, `timestamp: DateTime`, `isApproximate: bool`).
 - **Validation / errors:** Filters detections below confidence threshold (e.g., `0.45`); surfaces `unavailable` if on-device model cannot load.
-- **Permissions:** Uses `CameraService` frames. **Offline:** 100% offline. **Mock:** `MockObjectDetectionService` emitting sample chair/person detections.
+- **Plugin:** `tflite_flutter: 0.12.1` (selected over `google_mlkit_object_detection` for explicit `"person"` & COCO obstacle labels; Apache-2.0). Requires a verified `.tflite` model + `labels.txt` in `assets/blind_assistance/` before declaring assets in `pubspec.yaml`.
+- **Permissions:** Uses `CameraService` frames. **Offline:** 100% offline (mobile + desktop; mock/unavailable on web). **Mock:** `MockObjectDetectionService` emitting sample chair/person detections.
 - **MVP note:** Approximate obstacle awareness & person detection only — no safety-critical navigation guarantees.
 
 ### 5.3 `OcrService`
@@ -163,6 +171,7 @@ All local feature controllers expose four explicit states:
   ```
 - **Models:** `OcrBlock` (`text: String`, `confidence: double?`), `OcrResult` (`fullText: String`, `blocks: List<OcrBlock>`, `timestamp: DateTime`).
 - **Validation / errors:** Trims blank text; returns empty `OcrResult` when no text is detected; catches OCR engine errors without crashing camera preview.
+- **Plugin:** `google_mlkit_text_recognition: 1.0.3` (Android `21+`, iOS `15.0+`; mock/unavailable on web/desktop).
 - **Permissions:** Uses `CameraService`. **Offline:** On-device OCR preferred. **Mock:** `MockOcrService` returning sample signboard/document text.
 - **Privacy:** OCR captures remain ephemeral in memory; never persisted by default.
 
@@ -178,7 +187,7 @@ All local feature controllers expose four explicit states:
 - **Models:** Input `String` + priority flag; respects `PreferencesService.audioAlertsEnabled` and `voiceLocale ?? preferredLanguage`.
 - **Validation / errors:** Ignores empty strings; throttles repeated identical announcements; degrades cleanly when TTS voice unavailable.
 - **Permissions:** None (audio output). **Offline:** Yes (using platform TTS voices). **Mock:** `MockAnnouncementService` recording spoken queue.
-- **Integration dep:** Coordinate shared TTS package choice with Member 1 & Member 3 (`CommunicationTtsService`).
+- **Integration dep:** Shares installed `flutter_tts: 4.2.5` plugin with Member 3 (`CommunicationTtsService`). Stop active speech on screen exit.
 
 ### 5.5 `ProximityAlertFeedbackService` & `HapticFeedbackInterface`
 - **Owner:** Member 2 | **Consumers:** Member 2 (Haptic interface optionally promoted to `core/` if shared) | **Kind:** Local Dart interface
@@ -234,7 +243,7 @@ All local feature controllers expose four explicit states:
   ```
 - **Validation / errors:** Skips blank strings; respects `voiceLocale ?? preferredLanguage`; handles missing TTS voice gracefully.
 - **Permissions:** None. **Offline:** Yes (platform TTS). **Mock:** `MockCommunicationTtsService`.
-- **Integration dep:** Shares underlying TTS plugin selected by Member 1 with Member 2.
+- **Integration dep:** Shares installed `flutter_tts: 4.2.5` plugin with Member 2. Stop active speech on screen exit.
 
 ### 6.3 `SignRecognitionService`
 - **Owner:** Member 3 | **Consumers:** Member 3 | **Kind:** Local Dart interface (on-device gesture AI)
@@ -381,6 +390,7 @@ All local feature controllers expose four explicit states:
     Future<QuickPhraseItem> add(QuickPhraseDraft draft);
     Future<QuickPhraseItem> update(int id, QuickPhraseDraft draft);
     Future<void> remove(int id);
+    void dispose();
   }
   ```
 - **Models:** `QuickPhraseItem` (`id: int`, `label`, `phraseText`, `category`, `locale`, `sortOrder`, `isFavorite`, `isSynced: bool`), `QuickPhraseDraft`.

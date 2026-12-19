@@ -31,13 +31,26 @@ Rules:
 
 ## 3. Developing Independently with Mocks (No DB or Cloud Required)
 
-Every feature integrates via abstract interfaces and works immediately with mocks:
-- `MockPreferencesService` & `MockQuickPhraseService` & `MockAccessibilityProfileService` (Member 1)
-- `MockCameraService`, `MockObjectDetectionService`, `MockOcrService`, `MockAnnouncementService`, `MockHapticFeedbackService` (Member 2)
-- `MockSpeechToTextService`, `MockCommunicationTtsService`, `MockSignRecognitionService`, `MockTextToSignService`, `MockSignAvatarService` (Member 3)
-- `MockLocationService`, `MockWeatherService`, `MockMotionSensorService`, `MockVisualScheduleService` (Member 4)
+Member 1's shared mock services are **implemented and in-memory** (data resets on app restart). Real Serverpod-backed mode is **not** implemented yet — passing `AppConfig(useMockServices: false)` (or `--dart-define=USE_MOCK_SERVICES=false`) throws `UnimplementedError` instead of silently falling back to mocks.
 
-Database migrations and Serverpod Cloud deployment are **not** required before Checkpoint 1 parallel feature development begins.
+```dart
+final deps = await AppDependencies.initializeForBootstrap(); // default mock mode
+addTearDown(deps.dispose); // releases ValueNotifiers in tests
+
+AppDependenciesScope(
+  dependencies: deps,
+  child: YourShellOrFeature(),
+);
+
+// Inside descendants:
+final prefs = AppDependenciesScope.of(context).preferencesService;
+final phrases = AppDependenciesScope.of(context).quickPhraseService;
+final profile = AppDependenciesScope.of(context).accessibilityProfileService;
+```
+
+- Always call `dispose()` on `AppDependencies`, `PreferencesService`, and `QuickPhraseService` when tearing down owned instances.
+- Use feature mocks (`MockCameraService`, `MockObjectDetectionService`, `MockOcrService`, `MockAnnouncementService`, `MockHapticFeedbackService`, `MockSpeechToTextService`, `MockCommunicationTtsService`, `MockSignRecognitionService`, `MockTextToSignService`, `MockSignAvatarService`, `MockLocationService`, `MockWeatherService`, `MockMotionSensorService`, `MockVisualScheduleService`) until real plugins/models are approved.
+- Database migrations and Serverpod Cloud deployment are **not** required before Checkpoint 1 parallel feature development begins.
 
 ## 4. `UserPreferences` Optimistic Concurrency Sync
 
@@ -70,7 +83,48 @@ flowchart LR
 4. Do not commit `.env`, `passwords.yaml`, raw media, transcripts, or unapproved dependency changes.
 5. Member 1 reviews and merges PRs into `integration`, and merges only tested `integration` builds into `main`.
 
-## 6. Local Preview & Validation Checklist
+## 7. Device Plugins: Camera Lifecycle, Permissions, TTS & Platforms (Stage 5.3.1)
+
+Shared native plugins installed by Member 1 (`samanvaya_flutter/pubspec.yaml`):
+- `camera: 0.12.2` (shared: Members 2 & 3)
+- `flutter_tts: 4.2.5` (shared: Members 2 & 3)
+- `google_mlkit_text_recognition: 1.0.3` (Member 2 OCR)
+- `tflite_flutter: 0.12.1` (Member 2 on-device object & person detection runtime)
+
+### Platform Requirements & Permissions Configured
+- **Android:** `minSdk = 26` (`android/app/build.gradle.kts`); `CAMERA`, `VIBRATE`, optional `<uses-feature android:name="android.hardware.camera" android:required="false"/>`, and `<queries>` `android.intent.action.TTS_SERVICE` (`AndroidManifest.xml`).
+- **iOS:** Deployment target `15.0` (already set in `project.pbxproj`); `NSCameraUsageDescription` (`Info.plist`).
+- **Not added yet:** `RECORD_AUDIO` / `NSMicrophoneUsageDescription` / `NSSpeechRecognitionUsageDescription` (add during Member 3 STT integration) and foreground location permissions (add during Member 4 GPS integration).
+
+### Camera Lifecycle Rules (Members 2 & 3)
+- Only **one** active `CameraController` should hold the camera hardware at a time.
+- Pause/dispose camera resources on `AppLifecycleState.inactive` / `paused`, and re-initialize safely on `resumed` while the feature screen is visible.
+- Release the camera completely when navigating away from `/blind-assistance` or `/sign-communication` so the other module can claim it cleanly.
+- Never save raw camera frames to disk or PostgreSQL by default.
+
+### Permission Handling Rules
+- Request camera permission only when the user opens/starts a live camera feature (never at cold startup or in guest demo mode).
+- Distinguish **denied** (show retry prompt) from **permanently denied** (offer guidance to OS settings + fallback to Demo/Mock mode).
+- Keep all UI accessible with clear status banners when hardware or permissions are unavailable.
+
+### TTS Coordination Rules (Members 2 & 3)
+- Both `AnnouncementService` (Member 2) and `CommunicationTtsService` (Member 3) share `flutter_tts`.
+- Stop/cancel active speech when switching feature screens (`stop()` in `dispose()`).
+- Use `interrupt: true` only for urgent obstacle/proximity alerts; honor `PreferencesService.audioAlertsEnabled` and `voiceLocale ?? preferredLanguage` (default `'en'`).
+
+### Supported Platforms Matrix
+
+| Capability | Android (`26+`) | iOS (`15.0+`) | Web | Desktop (macOS/Win/Linux) |
+| --- | --- | --- | --- | --- |
+| `camera` | Supported (physical device) | Supported (physical device) | Supported (browser API) | Mock/unavailable |
+| `flutter_tts` | Supported | Supported | Supported | macOS/Windows supported |
+| `google_mlkit_text_recognition` | Supported | Supported | Unavailable (use mock) | Unavailable (use mock) |
+| `tflite_flutter` | Supported (`26+`) | Supported (physical device recommended) | Unavailable (use mock) | Supported (runtime) |
+| Haptics (`FlutterHapticFeedbackService`) | Supported | Supported | Safe no-op | Safe no-op |
+
+> **Verification note:** `flutter_tts`, `camera`, `google_mlkit_text_recognition`, and `tflite_flutter` require real-device/emulator testing for native runtime verification. Web preview & unit tests continue using mock/unavailable services.
+
+## 8. Local Preview & Validation Checklist
 
 - Use **Serverpod App Studio** to preview the app and inspect logs.
 - Run before opening a PR:

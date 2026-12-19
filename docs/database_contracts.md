@@ -2,12 +2,14 @@
 
 This document tracks agreed data ownership, access rules, constraints, validation, and migration boundaries for PostgreSQL tables in Samanvaya.
 
-## 1. Status (Stage 4.4)
+## 1. Status (Stage 5.3)
 
 - **Baseline migration (`20261219072944033`):** 35 Serverpod framework/auth tables (managed by Serverpod; never alter manually).
-- **Planned shared MVP tables (Owner: Member 1 — not yet implemented or migrated):**
+- **Migration `20261219100158768-preferences-and-quick-phrases` (applied to local dev DB):**
   1. `user_preferences` (1:1 with `AuthUser`, optimistic concurrency via `version`, sensory-friendly mode fields)
   2. `quick_phrase` (1:N with `AuthUser`, saved AAC communication phrases consumed by Member 4)
+- **PostgreSQL integer mapping:** Serverpod `4.2.0` maps Dart `int` to PostgreSQL `bigint` (`bigserial` primary keys, `bigint` for `version` and `sortOrder`).
+- **Endpoints & real Flutter adapters:** Pending Stage 5.4.
 - **Built-in profile reuse:** Reuse `serverpod_auth_core_profile` / `serverpod_auth_core_profile_image` for user display profiles rather than creating a custom user profile table.
 - **No other PostgreSQL tables required for MVP.**
 
@@ -27,7 +29,7 @@ This document tracks agreed data ownership, access rules, constraints, validatio
 - **Owner:** Member 1 (Backend & Integration)
 - **Primary consumers:** Member 4 (accessibility profile & preference screens, sensory-friendly mode, theme), Member 2 (alert/TTS/language flags), Member 3 (caption/TTS/language flags)
 - **Planned model file:** `samanvaya_server/lib/src/preferences/user_preferences.spy.yaml`
-- **Primary key:** `id` (`int?, defaultPersist=serial`)
+- **Primary key:** `id` (`int?, defaultPersist=serial` → PostgreSQL `bigserial` / `bigint PK`)
 - **Unique constraints & FK:**
   - Unique btree index `user_preferences_auth_user_id_unique_idx` on `authUserId`
   - `authUser: module:serverpod_auth_core:AuthUser?, relation(onDelete=Cascade)` (`ON DELETE CASCADE` when account deleted)
@@ -48,13 +50,13 @@ This document tracks agreed data ownership, access rules, constraints, validatio
 - **Allowed operations:** `getMyPreferences`, `saveMyPreferences(input, expectedVersion)`, `resetMyPreferences(expectedVersion)` — strictly scoped to `session.authenticated!.authUserId`.
 - **Optimistic concurrency:** Create expects `expectedVersion == null` (`version = 1`); update requires `expectedVersion == current.version` inside a transaction/row lock and increments `version + 1`. Mismatches return a typed conflict result carrying the latest server row without silently overwriting unsynced local edits.
 - **Guest/offline behavior:** Cached on-device; warn users before disabling all three alert channels simultaneously. On sign-out, clear auth tokens and `baseServerVersion` while retaining non-personal display preferences.
-- **Migration tag:** _Pending (Stage 5)_
-- **Status:** Agreed — Ready for Stage 5
+- **Migration tag:** `20261219100158768-preferences-and-quick-phrases` *(applied to local dev DB)*
+- **Status:** Schema & Migration Implemented (Endpoints pending Stage 5.4)
 
 ### 3.2 `quick_phrase`
 - **Owner:** Member 1 (Backend & schema) | **Primary consumer:** Member 4 (AAC Communication Board)
 - **Planned model file:** `samanvaya_server/lib/src/quick_phrases/quick_phrase.spy.yaml`
-- **Primary key:** `id` (`int?, defaultPersist=serial`)
+- **Primary key:** `id` (`int?, defaultPersist=serial` → PostgreSQL `bigserial` / `bigint PK`)
 - **Foreign key & indexes:**
   - `authUser: module:serverpod_auth_core:AuthUser?, relation(onDelete=Cascade)`
   - Composite btree index `quick_phrase_auth_user_sort_idx` on `(authUserId, sortOrder)`
@@ -76,8 +78,8 @@ This document tracks agreed data ownership, access rules, constraints, validatio
   - `deletePhrase(int id)` — verifies ownership before deleting; never allows cross-user delete.
 - **Guest / offline behavior:** Member 4 provides built-in starter phrases locally on-device; guest edits remain local-only until signed in.
 - **Excluded data:** Short user-authored phrases only — no transcripts or audio recordings.
-- **Migration tag:** _Pending (Stage 5)_
-- **Status:** Agreed — Ready for Stage 5
+- **Migration tag:** `20261219100158768-preferences-and-quick-phrases` *(applied to local dev DB)*
+- **Status:** Schema & Migration Implemented (Endpoints pending Stage 5.4)
 
 ## 4. Local-First & Excluded Feature Data
 
