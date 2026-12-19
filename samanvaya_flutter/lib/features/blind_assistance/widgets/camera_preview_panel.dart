@@ -99,9 +99,9 @@ class CameraPreviewPanel extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      const Color(0xFF29221D).withValues(alpha: 0.52),
+                      const Color(0xFF224234).withValues(alpha: 0.52),
                       Colors.transparent,
-                      const Color(0xFF29221D).withValues(alpha: 0.62),
+                      const Color(0xFF224234).withValues(alpha: 0.62),
                     ],
                   ),
                 ),
@@ -128,13 +128,13 @@ class CameraPreviewPanel extends StatelessWidget {
                         : 'LIVE CAMERA',
                     background: isSimulatedCamera
                         ? (hasLive
-                              ? const Color(0xFF29221D).withValues(alpha: 0.78)
+                              ? const Color(0xFF224234).withValues(alpha: 0.80)
                               : t.accentSoft)
                         : (hasLive
-                              ? const Color(0xFF29221D).withValues(alpha: 0.80)
+                              ? const Color(0xFF224234).withValues(alpha: 0.84)
                               : t.successSoft),
                     foreground: hasLive
-                        ? const Color(0xFFFFFEF8)
+                        ? const Color(0xFFFFFFFF)
                         : (isSimulatedCamera ? t.accentInk : t.success),
                     borderColor: hasLive
                         ? Colors.white.withValues(alpha: 0.25)
@@ -149,11 +149,11 @@ class CameraPreviewPanel extends StatelessWidget {
                     background: state.isScanning
                         ? t.primaryButton
                         : (hasLive
-                              ? const Color(0xFF29221D).withValues(alpha: 0.72)
+                              ? const Color(0xFF224234).withValues(alpha: 0.76)
                               : t.secondaryBackground),
                     foreground: state.isScanning
                         ? t.primaryButtonText
-                        : (hasLive ? const Color(0xFFFFFEF8) : t.primaryText),
+                        : (hasLive ? const Color(0xFFFFFFFF) : t.primaryText),
                     borderColor: state.isScanning
                         ? t.primaryButton
                         : (hasLive
@@ -233,7 +233,7 @@ class CameraPreviewPanel extends StatelessWidget {
                     'Frames are processed in memory and never saved.',
                     textAlign: TextAlign.center,
                     style: textTheme.bodySmall?.copyWith(
-                      color: hasLive ? const Color(0xFFF7F4EA) : t.eyebrowText,
+                      color: hasLive ? const Color(0xFFFFFFFF) : t.eyebrowText,
                     ),
                   ),
                 ),
@@ -412,14 +412,14 @@ class _ZoneMarker extends StatelessWidget {
           color: onVideo ? Colors.white.withValues(alpha: 0.45) : t.border,
         ),
         color: onVideo
-            ? const Color(0xFF29221D).withValues(alpha: 0.56)
+            ? const Color(0xFF224234).withValues(alpha: 0.60)
             : t.secondaryBackground,
       ),
       child: Text(
         label,
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: onVideo ? const Color(0xFFFFFEF8) : t.eyebrowText,
+          color: onVideo ? const Color(0xFFFFFFFF) : t.eyebrowText,
           fontWeight: FontWeight.w700,
           letterSpacing: 1.1,
         ),

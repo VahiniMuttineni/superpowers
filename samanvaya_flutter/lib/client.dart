@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:samanvaya_client/samanvaya_client.dart';
 import 'package:serverpod_auth_idp_flutter/serverpod_auth_idp_flutter.dart';
 import 'package:serverpod_flutter/serverpod_flutter.dart';
@@ -24,9 +22,28 @@ final serverUrl = getServerUrl();
 /// instead of using a global client object. This is just a simple example.
 late final Client client;
 
+/// Future representing the background validation/refresh of a session restored
+/// from secure storage during [initializeClient].
+Future<bool>? authValidationFuture;
+
+Future<bool> _validateRestoredSession() async {
+  try {
+    return await client.auth.validateAuthentication(
+      timeout: const Duration(seconds: 2),
+    );
+  } catch (_) {
+    // Offline or timeout: keep the restored session intact without signing out.
+    return false;
+  }
+}
+
 Future<void> initializeClient() async {
   client = Client(await serverUrl)
     ..connectivityMonitor = FlutterConnectivityMonitor()
     ..authSessionManager = FlutterAuthSessionManager();
-  unawaited(client.auth.initialize());
+  // Await local storage restore before rendering so returning users reuse their
+  // existing authenticated session immediately and never create duplicate
+  // anonymous accounts on browser refresh.
+  await client.auth.restore();
+  authValidationFuture = _validateRestoredSession();
 }

@@ -91,8 +91,8 @@ abstract final class AppTheme {
     );
 
     final focusBorderSide = BorderSide(
-      color: highContrast ? colorScheme.primary : extension.accent,
-      width: highContrast ? 3.0 : 1.75,
+      color: highContrast ? colorScheme.primary : SamanvayaColors.primaryButton,
+      width: highContrast ? 3.0 : 2.0,
     );
 
     final buttonMinSize = Size(
@@ -184,6 +184,8 @@ abstract final class AppTheme {
       colorScheme: colorScheme,
       scaffoldBackgroundColor: colorScheme.surface,
       canvasColor: colorScheme.surface,
+      focusColor: colorScheme.primary.withValues(alpha: 0.14),
+      hoverColor: colorScheme.primary.withValues(alpha: 0.06),
       splashFactory: (reduceMotion || sensoryFriendlyMode)
           ? NoSplash.splashFactory
           : InkRipple.splashFactory,
@@ -255,46 +257,70 @@ abstract final class AppTheme {
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: colorScheme.primary,
-          foregroundColor: colorScheme.onPrimary,
-          elevation: 0,
-          minimumSize: buttonMinSize,
-          padding: EdgeInsets.symmetric(
-            horizontal: extension.simplifiedLayout ? 26 : 22,
-            vertical: 12,
-          ),
-          shape: StadiumBorder(
-            side: highContrast ? borderSide : BorderSide.none,
-          ),
-        ),
+        style:
+            ElevatedButton.styleFrom(
+              backgroundColor: colorScheme.primary,
+              foregroundColor: colorScheme.onPrimary,
+              elevation: 0,
+              minimumSize: buttonMinSize,
+              padding: EdgeInsets.symmetric(
+                horizontal: extension.simplifiedLayout ? 26 : 22,
+                vertical: 12,
+              ),
+              shape: StadiumBorder(
+                side: highContrast ? borderSide : BorderSide.none,
+              ),
+            ).copyWith(
+              side: WidgetStateProperty.resolveWith<BorderSide?>((states) {
+                if (states.contains(WidgetState.focused)) {
+                  return focusBorderSide;
+                }
+                return highContrast ? borderSide : BorderSide.none;
+              }),
+            ),
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: colorScheme.primary,
-          foregroundColor: colorScheme.onPrimary,
-          minimumSize: buttonMinSize,
-          padding: EdgeInsets.symmetric(
-            horizontal: extension.simplifiedLayout ? 26 : 22,
-            vertical: 12,
-          ),
-          shape: StadiumBorder(
-            side: highContrast ? borderSide : BorderSide.none,
-          ),
-        ),
+        style:
+            FilledButton.styleFrom(
+              backgroundColor: colorScheme.primary,
+              foregroundColor: colorScheme.onPrimary,
+              minimumSize: buttonMinSize,
+              padding: EdgeInsets.symmetric(
+                horizontal: extension.simplifiedLayout ? 26 : 22,
+                vertical: 12,
+              ),
+              shape: StadiumBorder(
+                side: highContrast ? borderSide : BorderSide.none,
+              ),
+            ).copyWith(
+              side: WidgetStateProperty.resolveWith<BorderSide?>((states) {
+                if (states.contains(WidgetState.focused)) {
+                  return focusBorderSide;
+                }
+                return highContrast ? borderSide : BorderSide.none;
+              }),
+            ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          backgroundColor: colorScheme.surfaceContainerLowest,
-          foregroundColor: colorScheme.onSurface,
-          minimumSize: buttonMinSize,
-          padding: EdgeInsets.symmetric(
-            horizontal: extension.simplifiedLayout ? 24 : 20,
-            vertical: 12,
-          ),
-          side: borderSide,
-          shape: const StadiumBorder(),
-        ),
+        style:
+            OutlinedButton.styleFrom(
+              backgroundColor: colorScheme.surfaceContainerLowest,
+              foregroundColor: colorScheme.onSurface,
+              minimumSize: buttonMinSize,
+              padding: EdgeInsets.symmetric(
+                horizontal: extension.simplifiedLayout ? 24 : 20,
+                vertical: 12,
+              ),
+              side: borderSide,
+              shape: const StadiumBorder(),
+            ).copyWith(
+              side: WidgetStateProperty.resolveWith<BorderSide>((states) {
+                if (states.contains(WidgetState.focused)) {
+                  return focusBorderSide;
+                }
+                return borderSide;
+              }),
+            ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
@@ -499,45 +525,45 @@ abstract final class AppTheme {
   );
 
   static const ColorScheme _sensoryLightScheme = ColorScheme.light(
-    primary: Color(0xFF42372F),
+    primary: Color(0xFF2F4C3F),
     onPrimary: SamanvayaColors.sensoryCard,
-    primaryContainer: Color(0xFFEDE4D9),
-    onPrimaryContainer: Color(0xFF332A24),
-    secondary: Color(0xFF5D7363),
+    primaryContainer: SamanvayaColors.sensoryCream,
+    onPrimaryContainer: SamanvayaColors.espresso,
+    secondary: Color(0xFF4A6E56),
     onSecondary: SamanvayaColors.sensoryCard,
-    secondaryContainer: Color(0xFFE7EDE6),
-    onSecondaryContainer: Color(0xFF3C4D40),
-    tertiary: Color(0xFFA6866A),
+    secondaryContainer: SamanvayaColors.sensoryCream,
+    onSecondaryContainer: SamanvayaColors.espresso,
+    tertiary: Color(0xFF52765E),
     onTertiary: SamanvayaColors.sensoryCard,
     tertiaryContainer: SamanvayaColors.sensoryCream,
-    onTertiaryContainer: Color(0xFF332A24),
-    error: Color(0xFF8C4A3C),
+    onTertiaryContainer: SamanvayaColors.espresso,
+    error: SamanvayaColors.errorWarm,
     onError: SamanvayaColors.sensoryCard,
-    errorContainer: Color(0xFFF3E7E3),
-    onErrorContainer: Color(0xFF532A21),
+    errorContainer: SamanvayaColors.errorWarmSoft,
+    onErrorContainer: SamanvayaColors.errorWarmDark,
     surface: SamanvayaColors.sensoryIvory,
-    onSurface: Color(0xFF312A25),
-    surfaceContainerLowest: SamanvayaColors.sensoryCard,
+    onSurface: SamanvayaColors.espresso,
+    surfaceContainerLowest: SamanvayaColors.card,
     surfaceContainerLow: SamanvayaColors.sensoryCard,
     surfaceContainer: SamanvayaColors.sensoryCream,
     surfaceContainerHigh: SamanvayaColors.sensoryCream,
     surfaceContainerHighest: SamanvayaColors.sensoryCream,
-    onSurfaceVariant: Color(0xFF665E55),
-    outline: Color(0xFF8C857A),
+    onSurfaceVariant: SamanvayaColors.warmGreyReadable,
+    outline: SamanvayaColors.sage,
     outlineVariant: SamanvayaColors.sensoryBorder,
   );
 
   static const ColorScheme _editorialDarkScheme = ColorScheme.dark(
-    primary: SamanvayaColors.heroInk,
-    onPrimary: SamanvayaColors.espresso,
+    primary: SamanvayaColors.darkSage,
+    onPrimary: SamanvayaColors.darkBackground,
     primaryContainer: SamanvayaColors.heroDarkElevated,
     onPrimaryContainer: SamanvayaColors.heroInk,
     secondary: SamanvayaColors.darkSage,
-    onSecondary: Color(0xFF132016),
+    onSecondary: SamanvayaColors.darkBackground,
     secondaryContainer: SamanvayaColors.darkSageSoft,
     onSecondaryContainer: SamanvayaColors.darkSage,
-    tertiary: SamanvayaColors.bronze,
-    onTertiary: SamanvayaColors.espresso,
+    tertiary: SamanvayaColors.darkSage,
+    onTertiary: SamanvayaColors.darkBackground,
     tertiaryContainer: SamanvayaColors.darkSurface,
     onTertiaryContainer: SamanvayaColors.darkInk,
     error: SamanvayaColors.darkError,
