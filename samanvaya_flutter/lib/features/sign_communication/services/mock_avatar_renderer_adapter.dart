@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../models/isl_animation_clip.dart';
 import 'avatar_bone_mapper.dart';
+import 'humanoid_avatar_config.dart';
 import 'sign_avatar_renderer_adapter.dart';
 import 'sign_communication_exceptions.dart';
 import 'temporary_humanoid_glb_fixture.dart';
@@ -29,6 +30,7 @@ class MockAvatarRendererAdapter implements SignAvatarRendererAdapter {
        _existingAvatarAssets =
            existingAvatarAssets ??
            const {
+             HumanoidAvatarAssets.realisticAvatarPath,
              TemporaryHumanoidGlbFixture.assetPath,
              'assets/avatar/humanoid_open_avatar.glb',
            };

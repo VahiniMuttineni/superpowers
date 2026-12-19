@@ -102,11 +102,17 @@ class _SignAvatarViewContractState extends State<SignAvatarViewContract> {
                 state.status != SignAvatarPlaybackStatus.error
             ? SignAvatarPlaybackStatus.error
             : state.status;
+        final canRunDemoPose =
+            !isRendererUnavailable && service is KeyframedSignAvatarService;
+        final isDemoPoseActive =
+            state.activeToken?.gloss == 'TECHNICAL_TEST_POSE (Not ISL)';
         final showReplay =
             widget.onReplay != null &&
-            (widget.canReplay || state.totalTokens > 0) &&
+            (widget.canReplay ||
+                (state.totalTokens > 0 && !isDemoPoseActive)) &&
             state.status != SignAvatarPlaybackStatus.loading;
-        final showControls = _hasPlaybackControls(state.status) || showReplay;
+        final showControls =
+            _hasPlaybackControls(state.status) || showReplay || canRunDemoPose;
 
         return Semantics(
           container: true,
@@ -136,9 +142,9 @@ class _SignAvatarViewContractState extends State<SignAvatarViewContract> {
                       textScale: scale,
                     ),
                     EditorialPillBadge(
-                      label: widget.rendererAvailable
-                          ? 'ISL · Avatar'
-                          : 'ISL · Fallback',
+                      label: isRendererUnavailable
+                          ? 'ISL · Fallback'
+                          : 'ISL · Avatar',
                       backgroundColor: palette.secondaryBackground,
                       foregroundColor: palette.textPrimary,
                       borderColor: palette.border,
@@ -215,6 +221,17 @@ class _SignAvatarViewContractState extends State<SignAvatarViewContract> {
                       fontSize: 13 * scale,
                       fontWeight: FontWeight.w500,
                       color: palette.textSecondary,
+                    ),
+                  ),
+                ],
+                if (isDemoPoseActive) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Renderer technical test pose only — not a verified ISL sign.',
+                    style: TextStyle(
+                      fontSize: 12.5 * scale,
+                      fontWeight: FontWeight.w600,
+                      color: palette.onAccentSurface,
                     ),
                   ),
                 ],
@@ -321,6 +338,23 @@ class _SignAvatarViewContractState extends State<SignAvatarViewContract> {
                           ),
                           icon: const Icon(Icons.stop_rounded, size: 18),
                           label: const Text('Stop'),
+                        ),
+                      if (canRunDemoPose &&
+                          state.status != SignAvatarPlaybackStatus.loading)
+                        OutlinedButton.icon(
+                          onPressed: service.playTechnicalTestPose,
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: palette.cardBackground,
+                            foregroundColor: palette.textPrimary,
+                            shape: const StadiumBorder(),
+                            side: BorderSide(
+                              color: palette.border,
+                              width: palette.borderWidth,
+                            ),
+                            minimumSize: Size(132, palette.minTouchTarget),
+                          ),
+                          icon: const Icon(Icons.accessibility_new, size: 18),
+                          label: const Text('Test Pose (Not ISL)'),
                         ),
                     ],
                   ),

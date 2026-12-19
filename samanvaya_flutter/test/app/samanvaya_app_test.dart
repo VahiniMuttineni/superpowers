@@ -23,8 +23,8 @@ import 'package:samanvaya/features/environmental/providers/environmental_control
 import 'package:samanvaya/features/environmental/screens/environmental_screen.dart';
 import 'package:samanvaya/features/environmental/services/location_service.dart';
 import 'package:samanvaya/features/environmental/services/weather_service.dart';
-import 'package:samanvaya/features/sign_communication/models/isl_animation_clip.dart';
 import 'package:samanvaya/features/sign_communication/screens/sign_communication_screen.dart';
+import 'package:samanvaya/features/sign_communication/services/humanoid_avatar_config.dart';
 import 'package:samanvaya/features/sign_communication/services/keyframed_sign_avatar_service.dart';
 import 'package:samanvaya/features/sign_communication/services/mock_avatar_stage_transport.dart';
 import 'package:samanvaya/features/sign_communication/services/webview_avatar_renderer_adapter.dart';
@@ -444,17 +444,12 @@ void main() {
         final transport = MockAvatarStageTransport(provideFakeWidget: true);
         final adapter = WebViewAvatarRendererAdapter(
           transport: transport,
-          assetBundle: _EmptyAssetBundle(),
+          assetBundle: _MinimalAvatarAssetBundle(),
+          allowTemporaryFixtureFallback: false,
         );
         final avatarService = KeyframedSignAvatarService(
           rendererAdapter: adapter,
-          preloadedDefaultPose: IslAnimationClip(
-            id: 'NEUTRAL_REST',
-            category: 'default_pose',
-            durationMs: 400,
-            stages: const <List<IslKeyframeStep>>[],
-            isWordTranslation: false,
-          ),
+          preloadedDefaultPose: HumanoidAvatarAssets.neutralPoseClip(),
           supportedVocabulary: const <String>[],
         );
         addTearDown(avatarService.dispose);
@@ -480,9 +475,14 @@ void main() {
   });
 }
 
-class _EmptyAssetBundle extends CachingAssetBundle {
+class _MinimalAvatarAssetBundle extends CachingAssetBundle {
   @override
   Future<ByteData> load(String key) async {
+    if (key == HumanoidAvatarAssets.realisticAvatarPath) {
+      return ByteData.sublistView(
+        Uint8List.fromList(const [0x67, 0x6C, 0x54, 0x46]),
+      );
+    }
     throw FlutterError('Asset not bundled in test: $key');
   }
 }

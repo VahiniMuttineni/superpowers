@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 // Serverpod's Flutter packages still build on package:flutter/material.dart.
 // ignore: deprecated_member_use
@@ -7,14 +9,16 @@ import '../../../core/config/app_dependencies.dart';
 import '../../../core/services/app_shell_contract.dart';
 import '../../../core/services/preferences_service.dart';
 import '../../../core/services/speech_coordinator.dart';
+import '../models/sign_avatar_playback_state.dart';
 import '../models/sign_communication_config.dart';
 import '../providers/captions_controller.dart';
 import '../providers/sign_to_speech_controller.dart';
 import '../providers/text_to_sign_controller.dart';
 import '../services/communication_tts_service.dart';
 import '../services/coordinated_communication_tts_service.dart';
+import '../services/humanoid_avatar_config.dart';
+import '../services/keyframed_sign_avatar_service.dart';
 import '../services/mock_communication_tts_service.dart';
-import '../services/mock_sign_avatar_service.dart';
 import '../services/mock_sign_recognition_service.dart';
 import '../services/mock_speech_to_text_service.dart';
 import '../services/mock_text_to_sign_service.dart';
@@ -22,6 +26,7 @@ import '../services/sign_avatar_service.dart';
 import '../services/sign_recognition_service.dart';
 import '../services/speech_to_text_service.dart';
 import '../services/text_to_sign_service.dart';
+import '../services/webview_avatar_renderer_adapter.dart';
 import '../theme/sign_editorial_theme.dart';
 import '../widgets/editorial_ui_primitives.dart';
 import '../widgets/live_captions_panel.dart';
@@ -70,9 +75,10 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
   CoordinatedCommunicationTtsService? _ownedCoordinatedTts;
   MockCommunicationTtsService? _ownedMockTts;
   MockSignRecognitionService? _ownedSignRecognition;
-  MockSignAvatarService? _ownedSignAvatar;
+  KeyframedSignAvatarService? _ownedSignAvatar;
   ValueListenable<PreferencesState>? _boundPreferencesState;
   bool _dependenciesBound = false;
+  bool _avatarAutoInitAttempted = false;
 
   late final CaptionsController _captionsController;
   late final TextToSignController _textToSignController;
@@ -131,7 +137,12 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
           widget.textToSignService ?? const MockTextToSignService();
       final avatar =
           widget.signAvatarService ??
-          (_ownedSignAvatar = MockSignAvatarService(
+          (_ownedSignAvatar = KeyframedSignAvatarService(
+            rendererAdapter: WebViewAvatarRendererAdapter(
+              allowTemporaryFixtureFallback: false,
+            ),
+            avatarAssetPath: HumanoidAvatarAssets.realisticAvatarPath,
+            preloadedDefaultPose: HumanoidAvatarAssets.neutralPoseClip(),
             reduceMotion: _activeConfig.reduceMotion,
           ));
 
@@ -150,6 +161,11 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
         ttsService: tts,
         config: _activeConfig,
       );
+      if (_mode == SignCommunicationMode.textToSign) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _maybeAutoInitAvatar();
+        });
+      }
       return;
     }
 
@@ -198,6 +214,19 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
     }
   }
 
+  void _maybeAutoInitAvatar() {
+    final avatar = _ownedSignAvatar;
+    if (!mounted ||
+        _avatarAutoInitAttempted ||
+        avatar == null ||
+        avatar.isRendererReady ||
+        avatar.playbackState.value.status != SignAvatarPlaybackStatus.idle) {
+      return;
+    }
+    _avatarAutoInitAttempted = true;
+    unawaited(_textToSignController.initialize());
+  }
+
   void _onConfigChanged() {
     final next = widget.configListenable?.value;
     if (next != null) {
@@ -219,7 +248,10 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
     setState(() {
       _activeConfig = next;
     });
-    _ownedSignAvatar?.reduceMotion = next.reduceMotion;
+    _ownedSignAvatar?.syncPreferences(
+      highContrast: next.highContrast,
+      reduceMotion: next.reduceMotion,
+    );
     _captionsController.updateConfig(next);
     _textToSignController.updateConfig(next);
     _signToSpeechController.updateConfig(next);
@@ -275,6 +307,9 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
                   setState(() {
                     _mode = nextMode;
                   });
+                  if (nextMode == SignCommunicationMode.textToSign) {
+                    _maybeAutoInitAvatar();
+                  }
                 },
               ),
               Expanded(

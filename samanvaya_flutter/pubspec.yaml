@@ -87,6 +87,8 @@ flutter:
     - assets/blind_assistance/LICENSE.txt
     - assets/blind_assistance/NOTICE.txt
     - assets/avatar/avatar_stage.html
+    - assets/avatar/samanvaya_office_man_cc0.glb
+    - assets/avatar/ATTRIBUTION.md
     - assets/avatar/temporary_humanoid_fixture.glb
     - assets/avatar/vendor/three.min.js
     - assets/avatar/vendor/GLTFLoader.js

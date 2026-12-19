@@ -36,6 +36,9 @@ class MockAvatarStageTransport implements AvatarStageTransport {
   String? mountedGltfLoaderSource;
 
   @override
+  bool get isSupported => true;
+
+  @override
   Stream<AvatarStageEvent> get events => _events.stream;
 
   @override
@@ -76,6 +79,10 @@ class MockAvatarStageTransport implements AvatarStageTransport {
     sentCommands.add(command);
 
     switch (command.type) {
+      case AvatarStageCommandType.avatarChunkStart:
+      case AvatarStageCommandType.avatarChunk:
+      case AvatarStageCommandType.setCameraView:
+        break;
       case AvatarStageCommandType.init:
         scheduleMicrotask(() {
           if (disposed || _events.isClosed) return;

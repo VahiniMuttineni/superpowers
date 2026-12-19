@@ -66,17 +66,72 @@ class AvatarBoneMapper {
     'mixamorigRightHandPinky3',
   };
 
-  /// Standard humanoid aliases for open-licensed VRM / CC0 rigs if bone names
-  /// do not use the `mixamorig` prefix.
+  /// Standard humanoid aliases for open-licensed VRM / CC0 rigs (including
+  /// all 37 Unreal/MakeHuman-style bones used by `samanvaya_office_man_cc0.glb`)
+  /// when bone names do not use the `mixamorig` prefix.
   static const Map<String, List<String>> _humanoidAliases = {
-    'mixamorigNeck': ['neck', 'Neck', 'J_Bip_C_Neck'],
-    'mixamorigLeftArm': ['leftUpperArm', 'LeftUpperArm', 'upper_arm.L'],
-    'mixamorigLeftForeArm': ['leftLowerArm', 'LeftLowerArm', 'forearm.L'],
-    'mixamorigLeftHand': ['leftHand', 'LeftHand', 'hand.L'],
-    'mixamorigRightArm': ['rightUpperArm', 'RightUpperArm', 'upper_arm.R'],
-    'mixamorigRightForeArm': ['rightLowerArm', 'RightLowerArm', 'forearm.R'],
-    'mixamorigRightHand': ['rightHand', 'RightHand', 'hand.R'],
+    'mixamorigNeck': ['neck_01', 'neck', 'Neck', 'J_Bip_C_Neck'],
+    'mixamorigLeftArm': [
+      'upperarm_l',
+      'leftUpperArm',
+      'LeftUpperArm',
+      'upper_arm.L',
+    ],
+    'mixamorigLeftForeArm': [
+      'lowerarm_l',
+      'leftLowerArm',
+      'LeftLowerArm',
+      'forearm.L',
+    ],
+    'mixamorigLeftHand': ['hand_l', 'leftHand', 'LeftHand', 'hand.L'],
+    'mixamorigLeftHandThumb1': ['thumb_01_l'],
+    'mixamorigLeftHandThumb2': ['thumb_02_l'],
+    'mixamorigLeftHandThumb3': ['thumb_03_l'],
+    'mixamorigLeftHandIndex1': ['index_01_l'],
+    'mixamorigLeftHandIndex2': ['index_02_l'],
+    'mixamorigLeftHandIndex3': ['index_03_l'],
+    'mixamorigLeftHandMiddle1': ['middle_01_l'],
+    'mixamorigLeftHandMiddle2': ['middle_02_l'],
+    'mixamorigLeftHandMiddle3': ['middle_03_l'],
+    'mixamorigLeftHandRing1': ['ring_01_l'],
+    'mixamorigLeftHandRing2': ['ring_02_l'],
+    'mixamorigLeftHandRing3': ['ring_03_l'],
+    'mixamorigLeftHandPinky1': ['pinky_01_l'],
+    'mixamorigLeftHandPinky2': ['pinky_02_l'],
+    'mixamorigLeftHandPinky3': ['pinky_03_l'],
+    'mixamorigRightArm': [
+      'upperarm_r',
+      'rightUpperArm',
+      'RightUpperArm',
+      'upper_arm.R',
+    ],
+    'mixamorigRightForeArm': [
+      'lowerarm_r',
+      'rightLowerArm',
+      'RightLowerArm',
+      'forearm.R',
+    ],
+    'mixamorigRightHand': ['hand_r', 'rightHand', 'RightHand', 'hand.R'],
+    'mixamorigRightHandThumb1': ['thumb_01_r'],
+    'mixamorigRightHandThumb2': ['thumb_02_r'],
+    'mixamorigRightHandThumb3': ['thumb_03_r'],
+    'mixamorigRightHandIndex1': ['index_01_r'],
+    'mixamorigRightHandIndex2': ['index_02_r'],
+    'mixamorigRightHandIndex3': ['index_03_r'],
+    'mixamorigRightHandMiddle1': ['middle_01_r'],
+    'mixamorigRightHandMiddle2': ['middle_02_r'],
+    'mixamorigRightHandMiddle3': ['middle_03_r'],
+    'mixamorigRightHandRing1': ['ring_01_r'],
+    'mixamorigRightHandRing2': ['ring_02_r'],
+    'mixamorigRightHandRing3': ['ring_03_r'],
+    'mixamorigRightHandPinky1': ['pinky_01_r'],
+    'mixamorigRightHandPinky2': ['pinky_02_r'],
+    'mixamorigRightHandPinky3': ['pinky_03_r'],
   };
+
+  /// Exposes the read-only alias map used for cross-rig verification tests.
+  static Map<String, List<String>> get humanoidAliases =>
+      Map.unmodifiable(_humanoidAliases);
 
   /// Normalizes a bone name by removing Mixamo namespace colons (`:`) and
   /// surrounding whitespace.

@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 
 /// Commands sent from Flutter Dart to the Three.js HTML avatar stage.
 enum AvatarStageCommandType {
+  avatarChunkStart,
+  avatarChunk,
   init,
   playClip,
   resetToNeutral,
@@ -12,6 +14,7 @@ enum AvatarStageCommandType {
   stop,
   setHighContrast,
   setReduceMotion,
+  setCameraView,
   dispose,
 }
 

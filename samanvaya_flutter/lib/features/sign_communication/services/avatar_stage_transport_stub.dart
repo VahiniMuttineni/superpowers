@@ -13,6 +13,9 @@ class _StubAvatarStageTransport implements AvatarStageTransport {
       StreamController<AvatarStageEvent>.broadcast();
 
   @override
+  bool get isSupported => false;
+
+  @override
   Stream<AvatarStageEvent> get events => _events.stream;
 
   @override

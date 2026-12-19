@@ -11,11 +11,8 @@ import 'core/config/app_config.dart';
 import 'core/config/app_dependencies.dart';
 import 'features/blind_assistance/providers/blind_assistance_controller.dart';
 import 'features/blind_assistance/screens/blind_assistance_screen.dart';
-import 'features/sign_communication/models/isl_animation_clip.dart';
 import 'features/sign_communication/screens/sign_communication_screen.dart';
-import 'features/sign_communication/services/keyframed_sign_avatar_service.dart';
 import 'features/sign_communication/services/sign_avatar_service.dart';
-import 'features/sign_communication/services/webview_avatar_renderer_adapter.dart';
 import 'navigation/app_shell.dart';
 import 'screens/sign_in_screen.dart';
 import 'shared/widgets/samanvaya_editorial.dart';
@@ -242,12 +239,13 @@ class _BlindAssistanceHostState extends State<_BlindAssistanceHost> {
   }
 }
 
-/// Owns and disposes a single [KeyframedSignAvatarService] backed by the
-/// bundled licensed temporary humanoid GLB fixture (`assets/avatar/temporary_humanoid_fixture.glb`)
-/// and Three.js `WebViewAvatarRendererAdapter` on supported Web/mobile runtimes.
+/// Host for [SignCommunicationScreen].
 ///
-/// Uses an original empty neutral rest pose and an empty supported vocabulary
-/// list so zero unlicensed Sign-Kit/ResQSign animation clips are loaded.
+/// By default delegates realistic CC0 avatar ownership (`samanvaya_office_man_cc0.glb`
+/// with relaxed neutral pose and `allowTemporaryFixtureFallback: false`),
+/// lazy initialization, `highContrast`/`reduceMotion` syncing, and disposal
+/// directly to [SignCommunicationScreen], while allowing tests to inject a
+/// custom [avatarServiceFactory].
 class _SignCommunicationHost extends StatefulWidget {
   const _SignCommunicationHost({
     required this.dependencies,
@@ -263,43 +261,20 @@ class _SignCommunicationHost extends StatefulWidget {
 }
 
 class _SignCommunicationHostState extends State<_SignCommunicationHost> {
-  static final IslAnimationClip _neutralRestPose = IslAnimationClip(
-    id: 'NEUTRAL_REST',
-    category: 'default_pose',
-    durationMs: 400,
-    stages: const <List<IslKeyframeStep>>[],
-    isWordTranslation: false,
-  );
-
-  SignAvatarService? _avatarService;
+  SignAvatarService? _customAvatarService;
 
   @override
   void initState() {
     super.initState();
     final factory = widget.avatarServiceFactory;
     if (factory != null) {
-      _avatarService = factory(widget.dependencies);
-    } else if (kIsWeb ||
-        defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.iOS) {
-      _avatarService = KeyframedSignAvatarService(
-        rendererAdapter: WebViewAvatarRendererAdapter(),
-        preloadedDefaultPose: _neutralRestPose,
-        supportedVocabulary: const <String>[],
-        reduceMotion: widget
-            .dependencies
-            .preferencesService
-            .state
-            .value
-            .current
-            .reduceMotion,
-      );
+      _customAvatarService = factory(widget.dependencies);
     }
   }
 
   @override
   void dispose() {
-    final service = _avatarService;
+    final service = _customAvatarService;
     if (service != null) {
       service.dispose();
     }
@@ -308,7 +283,7 @@ class _SignCommunicationHostState extends State<_SignCommunicationHost> {
 
   @override
   Widget build(BuildContext context) {
-    return SignCommunicationScreen(signAvatarService: _avatarService);
+    return SignCommunicationScreen(signAvatarService: _customAvatarService);
   }
 }
 

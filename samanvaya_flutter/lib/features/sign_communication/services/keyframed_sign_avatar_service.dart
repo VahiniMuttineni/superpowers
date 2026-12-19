@@ -7,20 +7,21 @@ import 'package:flutter/material.dart';
 import '../models/isl_animation_clip.dart';
 import '../models/sign_avatar_playback_state.dart';
 import '../models/sign_token.dart';
+import 'humanoid_avatar_config.dart';
 import 'isl_animation_loader.dart';
 import 'sign_avatar_renderer_adapter.dart';
 import 'sign_avatar_service.dart';
 import 'sign_communication_exceptions.dart';
-import 'temporary_humanoid_glb_fixture.dart';
 
-/// Phase 2B [SignAvatarService] driving sequential keyframed ISL playback
-/// through a [SignAvatarRendererAdapter] while explicitly handling unsupported
-/// words, neutral resets between signs, pause/resume/stop, and accessible errors.
+/// Phase 2B / Stage B [SignAvatarService] driving sequential keyframed
+/// playback through a [SignAvatarRendererAdapter] while explicitly handling
+/// unsupported words, neutral resets between signs, pause/resume/stop, and
+/// accessible errors.
 class KeyframedSignAvatarService implements SignAvatarService {
   KeyframedSignAvatarService({
     required this._rendererAdapter,
     this._animationLoader = const IslAnimationLoader(),
-    this.avatarAssetPath = TemporaryHumanoidGlbFixture.assetPath,
+    this.avatarAssetPath = HumanoidAvatarAssets.realisticAvatarPath,
     this.defaultPoseAssetPath = 'assets/sign_animations/default_pose.json',
     List<String>? supportedVocabulary,
     this.unsupportedHoldDuration = const Duration(milliseconds: 900),
@@ -50,6 +51,7 @@ class KeyframedSignAvatarService implements SignAvatarService {
   IslAnimationClip? _defaultPose;
   bool _isPreloaded = false;
   bool _isPaused = false;
+  bool _isDemoPoseActive = false;
   bool _disposed = false;
   int _runId = 0;
   Completer<void>? _pauseCompleter;
@@ -134,6 +136,7 @@ class KeyframedSignAvatarService implements SignAvatarService {
 
     // Cancel any active sequence so multiple calls never overlap animations.
     final activeRun = ++_runId;
+    _isDemoPoseActive = false;
     _releasePauseGate();
     await _rendererAdapter.stop();
 
@@ -274,6 +277,109 @@ class KeyframedSignAvatarService implements SignAvatarService {
     }
   }
 
+  /// Plays the original bent-arm + articulated-finger renderer demonstration
+  /// pose through the exact same [SignAvatarRendererAdapter] pipeline.
+  ///
+  /// Explicitly marked `isSupported: true` only for renderer previewing — its
+  /// gloss and source note disclose that it is **NOT a verified ISL sign**.
+  Future<void> playTechnicalTestPose() async {
+    if (_disposed) {
+      return;
+    }
+    final activeRun = ++_runId;
+    _isDemoPoseActive = true;
+    _releasePauseGate();
+    await _rendererAdapter.stop();
+    if (_disposed || activeRun != _runId) {
+      return;
+    }
+    if (!_isPreloaded || !_rendererAdapter.isReady) {
+      try {
+        await preloadAssets();
+      } catch (_) {
+        return;
+      }
+      if (_disposed || activeRun != _runId) {
+        return;
+      }
+    }
+
+    const demoToken = SignToken(
+      gloss: 'TECHNICAL_TEST_POSE (Not ISL)',
+      assetPath: null,
+      durationMs: 1400,
+      isSupported: true,
+    );
+    final defaultPose = _defaultPose;
+    if (defaultPose != null) {
+      await _rendererAdapter.resetToNeutral(defaultPose);
+      if (_disposed || activeRun != _runId) {
+        return;
+      }
+    }
+
+    try {
+      _emit(
+        const SignAvatarPlaybackState(
+          status: SignAvatarPlaybackStatus.playing,
+          activeToken: demoToken,
+          progress: 0.5,
+          activeIndex: 0,
+          totalTokens: 1,
+        ),
+      );
+      await _rendererAdapter.playClip(
+        HumanoidAvatarAssets.technicalTestPoseClip(),
+        reduceMotion: reduceMotion,
+      );
+      await _waitIfPaused(activeRun);
+      if (_disposed || activeRun != _runId) {
+        return;
+      }
+      _isDemoPoseActive = false;
+      _emit(
+        const SignAvatarPlaybackState(
+          status: SignAvatarPlaybackStatus.completed,
+          activeToken: demoToken,
+          progress: 1.0,
+          activeIndex: 0,
+          totalTokens: 1,
+        ),
+      );
+    } on SignCommunicationServiceException catch (e) {
+      if (_disposed || activeRun != _runId) {
+        return;
+      }
+      _isDemoPoseActive = false;
+      _emit(
+        SignAvatarPlaybackState(
+          status: SignAvatarPlaybackStatus.error,
+          activeToken: demoToken,
+          progress: 1.0,
+          activeIndex: 0,
+          totalTokens: 1,
+          errorMessage: e.message,
+          isUnavailable: e.isUnavailable,
+        ),
+      );
+    } catch (e) {
+      if (_disposed || activeRun != _runId) {
+        return;
+      }
+      _isDemoPoseActive = false;
+      _emit(
+        SignAvatarPlaybackState(
+          status: SignAvatarPlaybackStatus.error,
+          activeToken: demoToken,
+          progress: 1.0,
+          activeIndex: 0,
+          totalTokens: 1,
+          errorMessage: 'Technical test pose failed: $e',
+        ),
+      );
+    }
+  }
+
   Future<IslAnimationClip> _loadOrGetClip(String assetPath) async {
     final cached = _clipCache[assetPath];
     if (cached != null) {
@@ -308,9 +414,10 @@ class KeyframedSignAvatarService implements SignAvatarService {
     final current = _playbackState.value;
     final token = current.activeToken;
     final hasClip =
-        token != null &&
-        token.isSupported &&
-        (token.assetPath?.trim().isNotEmpty ?? false);
+        _isDemoPoseActive ||
+        (token != null &&
+            token.isSupported &&
+            (token.assetPath?.trim().isNotEmpty ?? false));
     await _rendererAdapter.resume();
     _releasePauseGate();
     _emit(
@@ -325,6 +432,7 @@ class KeyframedSignAvatarService implements SignAvatarService {
   @override
   Future<void> stop() async {
     _runId++;
+    _isDemoPoseActive = false;
     _releasePauseGate();
     await _rendererAdapter.stop();
     final defaultPose = _defaultPose;
