@@ -6,8 +6,11 @@ import '../../../app/theme/accessibility_theme_extension.dart';
 import '../models/environmental_state.dart';
 import '../models/location_models.dart';
 import '../providers/environmental_controller.dart';
+import '../services/geolocator_location_service.dart';
 import '../services/location_service.dart';
 import '../services/motion_sensor_service.dart';
+import '../services/open_meteo_weather_service.dart';
+import '../services/sensors_plus_motion_service.dart';
 import '../services/weather_service.dart';
 import '../widgets/environmental_alert_banner.dart';
 import '../widgets/location_status_card.dart';
@@ -16,13 +19,14 @@ import '../widgets/weather_summary_card.dart';
 
 /// Entry screen for Member 4's Environmental module (`/environmental`).
 ///
-/// Uses mock services exclusively in Batch 2. Supports explicit `loading`,
-/// `success`, `error` (with retry), and `unavailable` states.
+/// Supports both mock demo mode (default for offline previews and tests) and
+/// live foreground GPS + Open-Meteo HTTPS weather ([useLiveServices]).
 class EnvironmentalScreen extends StatefulWidget {
   const EnvironmentalScreen({
     super.key,
     this.controller,
     this.showMockControls = true,
+    this.useLiveServices = false,
   });
 
   /// Optional external controller (primarily for tests or parent wiring).
@@ -31,12 +35,17 @@ class EnvironmentalScreen extends StatefulWidget {
   /// Shows interactive mock scenario chips for demoing alerts and edge states.
   final bool showMockControls;
 
+  /// When `true` and [controller] is omitted, wires `GeolocatorLocationService`,
+  /// `OpenMeteoWeatherService`, and optional `SensorsPlusMotionService`.
+  final bool useLiveServices;
+
   @override
   State<EnvironmentalScreen> createState() => _EnvironmentalScreenState();
 }
 
 class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
   EnvironmentalController? _ownedController;
+  OpenMeteoWeatherService? _ownedOpenMeteo;
   MockWeatherScenario _selectedScenario = MockWeatherScenario.pleasant;
   LocationPermissionState _selectedPermission = LocationPermissionState.granted;
 
@@ -47,11 +56,20 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
   void initState() {
     super.initState();
     if (widget.controller == null) {
-      _ownedController = EnvironmentalController(
-        locationService: MockLocationService(),
-        weatherService: MockWeatherService(),
-        motionSensorService: MockMotionSensorService(),
-      );
+      if (widget.useLiveServices) {
+        _ownedOpenMeteo = OpenMeteoWeatherService();
+        _ownedController = EnvironmentalController(
+          locationService: GeolocatorLocationService(),
+          weatherService: _ownedOpenMeteo!,
+          motionSensorService: SensorsPlusMotionService(),
+        );
+      } else {
+        _ownedController = EnvironmentalController(
+          locationService: MockLocationService(),
+          weatherService: MockWeatherService(),
+          motionSensorService: MockMotionSensorService(),
+        );
+      }
     }
     _controller.refresh();
   }
@@ -59,7 +77,38 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
   @override
   void dispose() {
     _ownedController?.dispose();
+    _ownedOpenMeteo?.dispose();
     super.dispose();
+  }
+
+  Future<void> _openLocationSettings() async {
+    final opened = await _controller.openLocationSettings();
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Open your device or browser settings to enable location services.',
+            ),
+          ),
+        );
+    }
+  }
+
+  Future<void> _openAppSettings() async {
+    final opened = await _controller.openAppSettings();
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Open your device or browser app permissions to allow location access.',
+            ),
+          ),
+        );
+    }
   }
 
   @override
@@ -115,6 +164,13 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
                           SizedBox(height: a11y.sectionSpacing),
                           Text(
                             'Informational advisories only · not a safety-critical navigation system.',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Live weather integration powered by ${OpenMeteoWeatherService.attributionText}.',
                             style: textTheme.bodySmall?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
@@ -179,6 +235,8 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
             LocationStatusCard(
               permissionState: state.permissionState,
               location: state.location,
+              onOpenLocationSettings: _openLocationSettings,
+              onOpenAppSettings: _openAppSettings,
             ),
             SizedBox(height: a11y.itemSpacing),
             MotionStatusTile(
@@ -202,6 +260,13 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
               onRetry: _controller.refresh,
             ),
             SizedBox(height: a11y.itemSpacing),
+            LocationStatusCard(
+              permissionState: state.permissionState,
+              location: state.location,
+              onOpenLocationSettings: _openLocationSettings,
+              onOpenAppSettings: _openAppSettings,
+            ),
+            SizedBox(height: a11y.itemSpacing),
             MotionStatusTile(
               status: state.motionStatus,
               snapshot: state.motion,
@@ -214,10 +279,18 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
         final alerts = state.visibleAlerts;
 
         final primaryCards = <Widget>[
-          if (report != null) WeatherSummaryCard(report: report),
+          if (report != null)
+            WeatherSummaryCard(
+              report: report,
+              providerLabel: _controller.weatherProviderLabel,
+              attributionText: _controller.weatherAttributionText,
+              staleNotice: state.errorMessage,
+            ),
           LocationStatusCard(
             permissionState: state.permissionState,
             location: state.location,
+            onOpenLocationSettings: _openLocationSettings,
+            onOpenAppSettings: _openAppSettings,
           ),
         ];
 

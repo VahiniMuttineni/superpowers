@@ -5,16 +5,21 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/accessibility_theme_extension.dart';
 import '../models/location_models.dart';
 
-/// Displays foreground location status and ephemeral coordinates.
+/// Displays foreground location status, ephemeral coordinates, and optional
+/// recovery actions to open OS location or app settings.
 class LocationStatusCard extends StatelessWidget {
   const LocationStatusCard({
     super.key,
     required this.permissionState,
     this.location,
+    this.onOpenLocationSettings,
+    this.onOpenAppSettings,
   });
 
   final LocationPermissionState permissionState;
   final LocationSnapshot? location;
+  final VoidCallback? onOpenLocationSettings;
+  final VoidCallback? onOpenAppSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +48,7 @@ class LocationStatusCard extends StatelessWidget {
       LocationPermissionState.deniedForever => (
         Icons.location_off_outlined,
         'Permission blocked',
-        'Enable location permission in device settings to continue.',
+        'Enable location permission in app settings to continue.',
       ),
       LocationPermissionState.serviceDisabled => (
         Icons.gps_off_outlined,
@@ -56,6 +61,13 @@ class LocationStatusCard extends StatelessWidget {
         'Foreground location is unavailable on this device or browser.',
       ),
     };
+
+    final showLocationSettingsButton =
+        permissionState == LocationPermissionState.serviceDisabled &&
+        onOpenLocationSettings != null;
+    final showAppSettingsButton =
+        permissionState == LocationPermissionState.deniedForever &&
+        onOpenAppSettings != null;
 
     return Card(
       child: Padding(
@@ -76,6 +88,30 @@ class LocationStatusCard extends StatelessWidget {
             ),
             SizedBox(height: a11y.itemSpacing / 2),
             Text(detail, style: textTheme.bodyMedium),
+            if (showLocationSettingsButton ||
+                showAppSettingsButton) ...<Widget>[
+              SizedBox(height: a11y.itemSpacing),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  if (showLocationSettingsButton)
+                    OutlinedButton.icon(
+                      key: const Key('open_location_settings_button'),
+                      onPressed: onOpenLocationSettings,
+                      icon: const Icon(Icons.location_searching),
+                      label: const Text('Open location settings'),
+                    ),
+                  if (showAppSettingsButton)
+                    OutlinedButton.icon(
+                      key: const Key('open_app_settings_button'),
+                      onPressed: onOpenAppSettings,
+                      icon: const Icon(Icons.settings_outlined),
+                      label: const Text('Open app settings'),
+                    ),
+                ],
+              ),
+            ],
             if (!a11y.simplifiedLayout) ...<Widget>[
               SizedBox(height: a11y.itemSpacing / 2),
               Text(

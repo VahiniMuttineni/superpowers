@@ -5,11 +5,27 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/accessibility_theme_extension.dart';
 import '../models/weather_models.dart';
 
-/// Displays current weather conditions with explicit stale-cache labeling.
+/// Displays current weather conditions with explicit fresh/stale labeling and
+/// Open-Meteo CC BY 4.0 attribution when live data is shown.
 class WeatherSummaryCard extends StatelessWidget {
-  const WeatherSummaryCard({super.key, required this.report});
+  const WeatherSummaryCard({
+    super.key,
+    required this.report,
+    this.providerLabel = 'mock provider',
+    this.attributionText,
+    this.staleNotice,
+  });
 
   final WeatherReport report;
+
+  /// Short provider descriptor shown beside the observation timestamp.
+  final String providerLabel;
+
+  /// Required license attribution text (e.g., Open-Meteo CC BY 4.0).
+  final String? attributionText;
+
+  /// Optional explanation when displaying cached fallback data offline.
+  final String? staleNotice;
 
   @override
   Widget build(BuildContext context) {
@@ -50,8 +66,8 @@ class WeatherSummaryCard extends StatelessWidget {
                 ),
               ],
             ),
-            if (report.isStale) ...<Widget>[
-              SizedBox(height: a11y.itemSpacing),
+            SizedBox(height: a11y.itemSpacing),
+            if (report.isStale)
               Semantics(
                 label: 'Cached weather data may be outdated',
                 child: Chip(
@@ -60,6 +76,22 @@ class WeatherSummaryCard extends StatelessWidget {
                   ),
                   label: const Text('Cached / stale'),
                 ),
+              )
+            else
+              Semantics(
+                label: 'Fresh weather observation',
+                child: Chip(
+                  avatar: const ExcludeSemantics(
+                    child: Icon(Icons.check_circle_outline, size: 16),
+                  ),
+                  label: const Text('Fresh'),
+                ),
+              ),
+            if (report.isStale && staleNotice != null) ...<Widget>[
+              const SizedBox(height: 6),
+              Text(
+                staleNotice!,
+                style: textTheme.bodySmall?.copyWith(color: colors.error),
               ),
             ],
             if (!a11y.simplifiedLayout &&
@@ -86,11 +118,24 @@ class WeatherSummaryCard extends StatelessWidget {
             ],
             SizedBox(height: a11y.itemSpacing),
             Text(
-              'Observed ${_formatTime(report.observedAt)} UTC · mock provider',
+              'Observed ${_formatTime(report.observedAt)} UTC · $providerLabel',
               style: textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
             ),
+            if (attributionText != null &&
+                attributionText!.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 4),
+              Semantics(
+                label: attributionText,
+                child: Text(
+                  attributionText!,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

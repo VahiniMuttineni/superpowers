@@ -1,14 +1,40 @@
+import 'dart:convert';
+
 // Serverpod's Flutter packages still build on package:flutter/material.dart.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:samanvaya/app/theme/app_theme.dart';
 import 'package:samanvaya/features/environmental/models/location_models.dart';
 import 'package:samanvaya/features/environmental/providers/environmental_controller.dart';
 import 'package:samanvaya/features/environmental/screens/environmental_screen.dart';
+import 'package:samanvaya/features/environmental/services/geolocator_location_service.dart';
 import 'package:samanvaya/features/environmental/services/location_service.dart';
 import 'package:samanvaya/features/environmental/services/motion_sensor_service.dart';
+import 'package:samanvaya/features/environmental/services/open_meteo_weather_service.dart';
 import 'package:samanvaya/features/environmental/services/weather_service.dart';
+
+class _SettingsMockLocationService extends MockLocationService
+    implements LocationSettingsCapable {
+  _SettingsMockLocationService({required super.permissionState});
+
+  int locationSettingsCalls = 0;
+  int appSettingsCalls = 0;
+
+  @override
+  Future<bool> openLocationSettings() async {
+    locationSettingsCalls++;
+    return true;
+  }
+
+  @override
+  Future<bool> openAppSettings() async {
+    appSettingsCalls++;
+    return true;
+  }
+}
 
 void main() {
   Widget wrap(
@@ -49,7 +75,9 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.text('Mock demo scenarios'));
+      final demoTile = find.text('Mock demo scenarios');
+      await tester.ensureVisible(demoTile);
+      await tester.tap(demoTile);
       await tester.pumpAndSettle();
 
       final extremeHeatChip = find.widgetWithText(ChoiceChip, 'Extreme heat');
@@ -155,23 +183,118 @@ void main() {
       );
     });
 
-    testWidgets('renders cleanly at phone width with textScale 2.0', (
+    testWidgets('shows Open-Meteo CC BY 4.0 attribution and Fresh chip', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(360, 740);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+      final weather = OpenMeteoWeatherService(
+        client: MockClient(
+          (_) async => http.Response(
+            jsonEncode(<String, dynamic>{
+              'current': <String, dynamic>{
+                'time': '2026-12-19T12:00',
+                'temperature_2m': 28.0,
+                'relative_humidity_2m': 55,
+                'weather_code': 0,
+                'wind_speed_10m': 12.0,
+              },
+            }),
+            200,
+          ),
+        ),
+      );
+      final controller = EnvironmentalController(
+        locationService: MockLocationService(),
+        weatherService: weather,
+      );
+      addTearDown(controller.dispose);
 
       await tester.pumpWidget(
         wrap(
-          const EnvironmentalScreen(),
-          highContrast: true,
-          textScale: 2.0,
+          EnvironmentalScreen(
+            controller: controller,
+            showMockControls: false,
+          ),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(tester.takeException(), isNull);
+      expect(find.text('Fresh'), findsOneWidget);
+      expect(find.text('28.0 °C'), findsOneWidget);
+      expect(
+        find.text(OpenMeteoWeatherService.attributionText),
+        findsOneWidget,
+      );
     });
+
+    testWidgets(
+      'shows OS settings actions for GPS disabled and deniedForever',
+      (
+        tester,
+      ) async {
+        final location = _SettingsMockLocationService(
+          permissionState: LocationPermissionState.serviceDisabled,
+        );
+        final controller = EnvironmentalController(
+          locationService: location,
+          weatherService: MockWeatherService(),
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          wrap(
+            EnvironmentalScreen(
+              controller: controller,
+              showMockControls: false,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final locButton = find.byKey(
+          const Key('open_location_settings_button'),
+        );
+        await tester.ensureVisible(locButton);
+        await tester.tap(locButton);
+        await tester.pump();
+        expect(location.locationSettingsCalls, 1);
+
+        location.permissionState = LocationPermissionState.deniedForever;
+        await controller.refresh();
+        await tester.pumpAndSettle();
+
+        final appButton = find.byKey(const Key('open_app_settings_button'));
+        await tester.ensureVisible(appButton);
+        await tester.tap(appButton);
+        await tester.pump();
+        expect(location.appSettingsCalls, 1);
+      },
+    );
+
+    testWidgets(
+      'renders cleanly at phone and desktop widths with textScale 2.0',
+      (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(360, 740);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          wrap(
+            const EnvironmentalScreen(),
+            highContrast: true,
+            textScale: 2.0,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        tester.view.physicalSize = const Size(1024, 800);
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

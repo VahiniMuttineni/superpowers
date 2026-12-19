@@ -183,7 +183,7 @@ void main() {
 
         await tester.pumpWidget(
           wrap(
-            const VisualScheduleScreen(),
+            const VisualScheduleScreen(useLocalPersistence: false),
             highContrast: true,
             reduceMotion: true,
             textScale: 2.0,

@@ -6,6 +6,7 @@ import '../../../app/theme/accessibility_theme_extension.dart';
 import '../models/accessibility_feature_state.dart';
 import '../models/schedule_entry.dart';
 import '../providers/visual_schedule_controller.dart';
+import '../services/local_visual_schedule_service.dart';
 import '../services/visual_schedule_service.dart';
 import '../widgets/schedule_entry_card.dart';
 import '../widgets/schedule_entry_editor_sheet.dart';
@@ -15,17 +16,25 @@ import '../widgets/schedule_entry_editor_sheet.dart';
 /// Uses [VisualScheduleController] and handles `loading`, `success`, `empty`,
 /// `error`, and `unavailable` states with accessible retry and CRUD actions.
 class VisualScheduleScreen extends StatefulWidget {
-  const VisualScheduleScreen({super.key, this.controller});
+  const VisualScheduleScreen({
+    super.key,
+    this.controller,
+    this.useLocalPersistence = true,
+  });
 
   /// Optional externally owned controller (primarily for tests or parent DI).
   final VisualScheduleController? controller;
+
+  /// When `true` and [controller] is omitted, persists schedules locally via
+  /// [LocalVisualScheduleService] (`SharedPreferencesAsync`).
+  final bool useLocalPersistence;
 
   @override
   State<VisualScheduleScreen> createState() => _VisualScheduleScreenState();
 }
 
 class _VisualScheduleScreenState extends State<VisualScheduleScreen> {
-  MockVisualScheduleService? _ownedService;
+  VisualScheduleService? _ownedService;
   VisualScheduleController? _ownedController;
 
   VisualScheduleController get _controller =>
@@ -35,8 +44,11 @@ class _VisualScheduleScreenState extends State<VisualScheduleScreen> {
   void initState() {
     super.initState();
     if (widget.controller == null) {
-      _ownedService = MockVisualScheduleService();
-      _ownedController = VisualScheduleController(service: _ownedService!);
+      final service = widget.useLocalPersistence
+          ? LocalVisualScheduleService()
+          : MockVisualScheduleService();
+      _ownedService = service;
+      _ownedController = VisualScheduleController(service: service);
     }
     _controller.load();
   }
@@ -44,7 +56,12 @@ class _VisualScheduleScreenState extends State<VisualScheduleScreen> {
   @override
   void dispose() {
     _ownedController?.dispose();
-    _ownedService?.dispose();
+    final owned = _ownedService;
+    if (owned is LocalVisualScheduleService) {
+      owned.dispose();
+    } else if (owned is MockVisualScheduleService) {
+      owned.dispose();
+    }
     super.dispose();
   }
 

@@ -6,8 +6,10 @@ import '../models/environmental_state.dart';
 import '../models/location_models.dart';
 import '../models/weather_models.dart';
 import '../services/environmental_alert_service.dart';
+import '../services/geolocator_location_service.dart';
 import '../services/location_service.dart';
 import '../services/motion_sensor_service.dart';
+import '../services/open_meteo_weather_service.dart';
 import '../services/weather_service.dart';
 
 /// Orchestrates Member 4's environmental services and exposes explicit
@@ -44,6 +46,39 @@ class EnvironmentalController extends ChangeNotifier {
   bool _disposed = false;
 
   EnvironmentalState get state => _state;
+
+  /// True when wired to the live Open-Meteo HTTPS adapter.
+  bool get isLiveWeatherProvider => _weatherService is OpenMeteoWeatherService;
+
+  /// Human-readable provider label displayed near weather observations.
+  String get weatherProviderLabel =>
+      isLiveWeatherProvider ? 'Open-Meteo' : 'mock provider';
+
+  /// CC BY 4.0 attribution text required for live Open-Meteo data.
+  String? get weatherAttributionText =>
+      isLiveWeatherProvider ? OpenMeteoWeatherService.attributionText : null;
+
+  /// True when the active location service can open OS settings screens.
+  bool get supportsLocationSettings =>
+      _locationService is LocationSettingsCapable;
+
+  /// Attempts to open device location settings where supported.
+  Future<bool> openLocationSettings() async {
+    final service = _locationService;
+    if (service is LocationSettingsCapable) {
+      return (service as LocationSettingsCapable).openLocationSettings();
+    }
+    return false;
+  }
+
+  /// Attempts to open app settings where supported.
+  Future<bool> openAppSettings() async {
+    final service = _locationService;
+    if (service is LocationSettingsCapable) {
+      return (service as LocationSettingsCapable).openAppSettings();
+    }
+    return false;
+  }
 
   EnvironmentalAlertService get _alertService =>
       _customAlertService ??

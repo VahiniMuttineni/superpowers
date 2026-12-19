@@ -181,5 +181,37 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'invokes profile, quick phrases, and environmental navigation callbacks',
+      (tester) async {
+        var openedProfile = false;
+        var openedPhrases = false;
+        var openedEnvironmental = false;
+
+        await tester.pumpWidget(
+          wrap(
+            AccessibilityHomeScreen(
+              onOpenProfile: () => openedProfile = true,
+              onOpenQuickPhrases: () => openedPhrases = true,
+              onOpenEnvironmental: () => openedEnvironmental = true,
+            ),
+          ),
+        );
+
+        await tester.tap(find.byKey(const Key('home_open_profile_button')));
+        await tester.tap(
+          find.byKey(const Key('home_open_quick_phrases_button')),
+        );
+        await tester.tap(
+          find.byKey(const Key('home_open_environmental_button')),
+        );
+        await tester.pump();
+
+        expect(openedProfile, isTrue);
+        expect(openedPhrases, isTrue);
+        expect(openedEnvironmental, isTrue);
+      },
+    );
   });
 }

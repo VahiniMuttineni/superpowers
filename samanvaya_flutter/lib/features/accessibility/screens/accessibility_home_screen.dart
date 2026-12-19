@@ -59,7 +59,10 @@ class AccessibilityHomeScreen extends StatefulWidget {
     this.initialHapticAlertsEnabled = true,
     this.initialVisualAlertsEnabled = true,
     this.onAlertChannelsChanged,
+    this.onOpenProfile,
+    this.onOpenQuickPhrases,
     this.onOpenVisualSchedule,
+    this.onOpenEnvironmental,
     this.initialQuickPhrases,
     this.onQuickPhraseSelected,
     this.allowDisablingAllAlertChannels = true,
@@ -78,7 +81,17 @@ class AccessibilityHomeScreen extends StatefulWidget {
   })?
   onAlertChannelsChanged;
 
+  /// Optional navigation callback to Profile & Preferences (`/accessibility/preferences`).
+  final VoidCallback? onOpenProfile;
+
+  /// Optional navigation callback to the AAC Quick Phrases board (`/accessibility/aac`).
+  final VoidCallback? onOpenQuickPhrases;
+
+  /// Optional navigation callback to Visual Schedules (`/accessibility/schedules`).
   final VoidCallback? onOpenVisualSchedule;
+
+  /// Optional navigation callback to Environmental features (`/environmental`).
+  final VoidCallback? onOpenEnvironmental;
 
   final List<LocalQuickPhrasePreview>? initialQuickPhrases;
   final ValueChanged<LocalQuickPhrasePreview>? onQuickPhraseSelected;
@@ -270,6 +283,16 @@ class _AccessibilityHomeScreenState extends State<AccessibilityHomeScreen> {
                         colors: colors,
                         textTheme: textTheme,
                       ),
+                      if (widget.onOpenProfile != null ||
+                          widget.onOpenQuickPhrases != null ||
+                          widget.onOpenEnvironmental != null) ...<Widget>[
+                        SizedBox(height: a11y.sectionSpacing),
+                        _buildQuickNavigationCard(
+                          a11y: a11y,
+                          colors: colors,
+                          textTheme: textTheme,
+                        ),
+                      ],
                       SizedBox(height: a11y.sectionSpacing),
                       _buildVisualScheduleCard(
                         a11y: a11y,
@@ -337,6 +360,52 @@ class _AccessibilityHomeScreenState extends State<AccessibilityHomeScreen> {
                   ),
                 ],
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickNavigationCard({
+    required AccessibilityThemeExtension a11y,
+    required ColorScheme colors,
+    required TextTheme textTheme,
+  }) {
+    return Card(
+      child: Padding(
+        padding: EdgeInsets.all(a11y.cardPadding),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text('Accessibility tools', style: textTheme.titleMedium),
+            SizedBox(height: a11y.itemSpacing),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                if (widget.onOpenProfile != null)
+                  OutlinedButton.icon(
+                    key: const Key('home_open_profile_button'),
+                    onPressed: widget.onOpenProfile,
+                    icon: const Icon(Icons.person_outline),
+                    label: const Text('Profile & preferences'),
+                  ),
+                if (widget.onOpenQuickPhrases != null)
+                  OutlinedButton.icon(
+                    key: const Key('home_open_quick_phrases_button'),
+                    onPressed: widget.onOpenQuickPhrases,
+                    icon: const Icon(Icons.chat_bubble_outline),
+                    label: const Text('AAC Quick phrases'),
+                  ),
+                if (widget.onOpenEnvironmental != null)
+                  OutlinedButton.icon(
+                    key: const Key('home_open_environmental_button'),
+                    onPressed: widget.onOpenEnvironmental,
+                    icon: const Icon(Icons.cloud_outlined),
+                    label: const Text('Environmental & weather'),
+                  ),
+              ],
             ),
           ],
         ),
