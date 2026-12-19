@@ -176,6 +176,8 @@ class NativeCameraService implements CameraService, CameraPreviewProvider {
     });
   }
 
+  int _streamFrameCount = 0;
+
   Future<void> _startNativeImageStream(
     CameraController controller,
     CameraDescription description,
@@ -197,6 +199,15 @@ class NativeCameraService implements CameraService, CameraPreviewProvider {
         final rgb = _convertCameraImageToRgb(image, rotationDegrees: rotation);
         if (rgb == null || _frames.isClosed) return;
 
+        _streamFrameCount++;
+        if (_streamFrameCount == 1 || _streamFrameCount % 5 == 0) {
+          debugPrint(
+            'NativeCameraService stream frame #$_streamFrameCount: '
+            '${image.format.group.name} ${image.width}x${image.height} '
+            '-> RGB ${tensorInputSize}x$tensorInputSize (${rgb.length} B)',
+          );
+        }
+
         _frames.add(
           CameraFrame(
             bytes: rgb,
@@ -209,7 +220,9 @@ class NativeCameraService implements CameraService, CameraPreviewProvider {
         );
       });
       _isStreaming = true;
-    } catch (_) {
+      debugPrint('NativeCameraService: live image stream started.');
+    } catch (e) {
+      debugPrint('NativeCameraService: startImageStream failed: $e');
       // Fall back gracefully if device driver rejects streaming.
       _isStreaming = false;
       _startWebSnapshotTimer();

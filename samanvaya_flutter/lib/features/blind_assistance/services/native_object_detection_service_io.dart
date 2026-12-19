@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
 
@@ -125,7 +126,7 @@ class NativeObjectDetectionService implements ObjectDetectionService {
       },
     );
 
-    return DetectionTensorDecoder.decodeOutputs(
+    final result = DetectionTensorDecoder.decodeOutputs(
       locations: locations[0],
       classes: classes[0],
       scores: scores[0],
@@ -135,6 +136,11 @@ class NativeObjectDetectionService implements ObjectDetectionService {
       confidenceThreshold: confidenceThreshold,
       modelLabel: 'SSD MobileNet v1 INT8 (COCO)',
     );
+    debugPrint(
+      'NativeObjectDetectionService: inference ok -> '
+      '${result.items.length} item(s) above $confidenceThreshold',
+    );
+    return result;
   }
 
   @override
