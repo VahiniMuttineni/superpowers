@@ -1,7 +1,84 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:samanvaya/core/services/mock_preferences_service.dart';
 import 'package:samanvaya/core/services/preferences_service.dart';
 import 'package:samanvaya/features/blind_assistance/blind_assistance.dart';
+
+class _LiveStreamOnlyCamera implements CameraService {
+  final ValueNotifier<CameraStatus> _status = ValueNotifier(CameraStatus.ready);
+  final StreamController<CameraFrame> _frames = StreamController.broadcast();
+  int snapshotCalls = 0;
+
+  void emitRgbFrame() {
+    _frames.add(
+      CameraFrame(
+        bytes: Uint8List(300 * 300 * 3),
+        width: 300,
+        height: 300,
+        timestamp: DateTime(2026),
+        isSimulated: false,
+      ),
+    );
+  }
+
+  @override
+  ValueListenable<CameraStatus> get status => _status;
+
+  @override
+  bool get isSimulated => false;
+
+  @override
+  Future<void> initialize() async => _status.value = CameraStatus.ready;
+
+  @override
+  Stream<CameraFrame> get frameStream => _frames.stream;
+
+  @override
+  Future<CameraFrame> captureSnapshot() async {
+    snapshotCalls++;
+    throw UnsupportedError('JPEG snapshot should not run in live detect mode.');
+  }
+
+  @override
+  Future<void> dispose() async {
+    await _frames.close();
+    _status.dispose();
+  }
+}
+
+class _LiveCountingDetector implements ObjectDetectionService {
+  int analyzeCalls = 0;
+
+  @override
+  bool get isSimulated => false;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<DetectionResult> analyzeFrame(CameraFrame frame) async {
+    analyzeCalls++;
+    return DetectionResult(
+      items: const [
+        DetectedItem(
+          label: 'Person',
+          category: DetectedCategory.person,
+          confidence: 0.9,
+          relativePosition: RelativePosition.center,
+          proximityHint: ProximityLevel.near,
+          isSimulated: false,
+        ),
+      ],
+      timestamp: DateTime(2026),
+      isSimulated: false,
+    );
+  }
+
+  @override
+  Future<void> dispose() async {}
+}
 
 void main() {
   group('DetectionPostProcessor', () {
@@ -269,5 +346,40 @@ void main() {
       unavailableController.dispose();
       await unavailableCamera.dispose();
     });
+
+    test(
+      'native detect mode skips JPEG auto-snapshot and runs live stream frames',
+      () async {
+        final camera = _LiveStreamOnlyCamera();
+        final detector = _LiveCountingDetector();
+        final controller = BlindAssistanceController(
+          cameraService: camera,
+          objectDetectionService: detector,
+          ocrService: MockOcrService(),
+          announcementService: MockAnnouncementService(),
+          hapticFeedbackService: MockHapticFeedbackService(),
+          proximityAlertFeedbackService: MockProximityAlertFeedbackService(),
+          minAnalysisInterval: Duration.zero,
+        );
+
+        await controller.initialize();
+        expect(controller.state.loadState, FeatureLoadState.success);
+        expect(camera.snapshotCalls, 0);
+        expect(detector.analyzeCalls, 0);
+
+        controller.toggleContinuousScan();
+        expect(controller.state.isScanning, isTrue);
+        expect(camera.snapshotCalls, 0);
+
+        camera.emitRgbFrame();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(detector.analyzeCalls, 1);
+        expect(controller.state.latestDetection!.items.first.label, 'Person');
+        expect(controller.state.latestDetection!.isSimulated, isFalse);
+
+        controller.dispose();
+        await camera.dispose();
+      },
+    );
   });
 }

@@ -281,9 +281,24 @@ class BlindAssistanceController extends ChangeNotifier {
         ),
       );
 
-      // Kick off one immediate preview analysis so first screen feels responsive.
-      if (unavailableNote == null) {
+      // Kick off one immediate preview analysis in demo/mock mode so the
+      // simulated screen feels responsive. In real native detect mode, avoid
+      // running a compressed JPEG `takePicture()` snapshot into TFLite — live
+      // YUV420/BGRA stream frames feed inference cleanly when scanning starts.
+      final isLiveNativeDetect =
+          !cameraService.isSimulated &&
+          !objectDetectionService.isSimulated &&
+          _state.mode == BlindAssistanceMode.detectSurroundings;
+      final shouldAutoScan = unavailableNote == null && !isLiveNativeDetect;
+      if (shouldAutoScan) {
         await scanOnce();
+      } else if (unavailableNote == null && isLiveNativeDetect) {
+        _update(
+          _state.copyWith(
+            statusMessage:
+                'Camera & TFLite ready. Tap "Start Live Scan" to detect surroundings.',
+          ),
+        );
       }
     } on UnsupportedError catch (e) {
       _update(
@@ -330,12 +345,15 @@ class BlindAssistanceController extends ChangeNotifier {
         statusMessage: next
             ? (_state.isDemoMode
                   ? 'Demo live scan active (simulated frames).'
-                  : 'Continuous scanning active.')
+                  : 'Live scanning active — analyzing camera stream…')
             : 'Scanning paused.',
       ),
     );
     hapticFeedbackService.trigger(HapticPattern.light);
-    if (next) {
+    // Only trigger an immediate `takePicture()` snapshot in simulated/demo mode
+    // (real native mode receives pre-converted YUV420/BGRA RGB tensors directly
+    // on `cameraService.frameStream` without stopping the CameraX stream).
+    if (next && cameraService.isSimulated) {
       unawaited(scanOnce());
     }
   }
@@ -348,19 +366,52 @@ class BlindAssistanceController extends ChangeNotifier {
     _update(_state.copyWith(isBusy: true, clearErrorMessage: true));
 
     try {
-      final frame = await cameraService.captureSnapshot();
+      final isLiveNativeDetect =
+          !cameraService.isSimulated &&
+          !objectDetectionService.isSimulated &&
+          _state.mode == BlindAssistanceMode.detectSurroundings;
+      final CameraFrame frame;
+      if (isLiveNativeDetect) {
+        // Grab the next live YUV420/BGRA -> RGB tensor frame from the stream
+        // instead of calling `takePicture()` (which outputs compressed JPEG).
+        frame = await cameraService.frameStream.first.timeout(
+          const Duration(seconds: 4),
+          onTimeout: () => throw TimeoutException(
+            'No live camera frame arrived yet. Try Start Live Scan.',
+          ),
+        );
+      } else {
+        frame = await cameraService.captureSnapshot();
+      }
       _update(_state.copyWith(latestFrame: frame));
       if (_state.mode == BlindAssistanceMode.detectSurroundings) {
         await _runDetection(frame);
       } else {
         await _runOcr(frame);
       }
-    } on UnsupportedError catch (e) {
+    } on TimeoutException catch (e) {
+      // Keep camera ready & buttons enabled so the user can retry immediately.
       _update(
         _state.copyWith(
-          loadState: FeatureLoadState.unavailable,
+          loadState: FeatureLoadState.success,
+          statusMessage: e.message ?? 'Timed out waiting for a live frame.',
+        ),
+      );
+    } on UnsupportedError catch (e) {
+      // Keep camera preview & Start Live Scan recoverable unless hardware
+      // initialization itself failed.
+      _update(
+        _state.copyWith(
+          loadState: _initialized
+              ? FeatureLoadState.success
+              : FeatureLoadState.unavailable,
           isScanning: false,
-          unavailableReason: e.message ?? 'Feature unavailable on this device.',
+          statusMessage:
+              'Scan format unsupported — tap Start Live Scan to use the live camera stream.',
+          unavailableReason: _initialized
+              ? null
+              : (e.message ?? 'Feature unavailable on this device.'),
+          clearUnavailableReason: _initialized,
         ),
       );
     } catch (e) {
@@ -560,6 +611,10 @@ class BlindAssistanceController extends ChangeNotifier {
 
   Future<void> _runDetection(CameraFrame frame) async {
     final result = await objectDetectionService.analyzeFrame(frame);
+    debugPrint(
+      'BlindAssistance detection: ${result.items.length} item(s) '
+      '(simulated=${result.isSimulated})',
+    );
     VisualAlertBanner? banner;
     String? lastSpoken = _state.lastSpokenText;
 
