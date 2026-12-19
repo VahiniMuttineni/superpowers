@@ -435,7 +435,7 @@ class _DarkBriefCard extends StatelessWidget {
         color: t.heroSurface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: t.isDark ? t.border : const Color(0xFF3E332C),
+          color: t.isDark ? t.border : const Color(0xFF3A6652),
         ),
       ),
       child: Column(

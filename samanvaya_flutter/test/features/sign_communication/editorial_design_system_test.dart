@@ -6,20 +6,23 @@ import 'package:samanvaya/features/sign_communication/sign_communication.dart';
 
 void main() {
   group('SignEditorialPalette & SignEditorialTheme', () {
-    test('exposes exact Tripmind editorial colors in standard light mode', () {
-      final palette = SignEditorialPalette.resolve();
+    test(
+      'exposes global green and white colors in standard light mode',
+      () {
+        final palette = SignEditorialPalette.resolve();
 
-      expect(palette.background, const Color(0xFFF7F4EA));
-      expect(palette.secondaryBackground, const Color(0xFFEFEBDD));
-      expect(palette.textPrimary, const Color(0xFF29221D));
-      expect(palette.textSecondary, const Color(0xFF827B70));
-      expect(palette.buttonPrimary, const Color(0xFF30251F));
-      expect(palette.cardBackground, const Color(0xFFFFFEF8));
-      expect(palette.border, const Color(0xFFDED8C9));
-      expect(palette.accent, const Color(0xFFB58B67));
-      expect(palette.successAccent, const Color(0xFF5D7A5C));
-      expect(palette.borderWidth, 1.0);
-    });
+        expect(palette.background, const Color(0xFFF7F4EA));
+        expect(palette.secondaryBackground, const Color(0xFFE4ECE5));
+        expect(palette.textPrimary, const Color(0xFF20382C));
+        expect(palette.textSecondary, const Color(0xFF486153));
+        expect(palette.buttonPrimary, const Color(0xFF224234));
+        expect(palette.cardBackground, const Color(0xFFFFFFFF));
+        expect(palette.border, const Color(0xFFD4DED4));
+        expect(palette.accent, const Color(0xFF52765E));
+        expect(palette.successAccent, const Color(0xFF2E6B47));
+        expect(palette.borderWidth, 1.0);
+      },
+    );
 
     test(
       'preserves WCAG high-contrast #000000/#FFFFFF override and reduced motion',
@@ -177,7 +180,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         final darkScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
-        expect(darkScaffold.backgroundColor, const Color(0xFF1C1714));
+        expect(darkScaffold.backgroundColor, const Color(0xFF101A15));
         expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(

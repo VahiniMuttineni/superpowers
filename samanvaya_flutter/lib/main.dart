@@ -10,12 +10,18 @@ import 'app/theme/accessibility_theme_extension.dart';
 import 'client.dart';
 import 'core/config/app_config.dart';
 import 'core/config/app_dependencies.dart';
+import 'core/models/assistance_profile.dart';
+import 'core/services/accessibility_profile_service.dart';
+import 'core/services/anonymous_auth_service.dart';
+import 'core/services/assistance_profile_store.dart';
 import 'features/accessibility/screens/quick_phrases_board_screen.dart';
 import 'features/blind_assistance/providers/blind_assistance_controller.dart';
 import 'features/blind_assistance/screens/blind_assistance_screen.dart';
 import 'features/sign_communication/screens/sign_communication_screen.dart';
 import 'features/sign_communication/services/sign_avatar_service.dart';
 import 'navigation/app_shell.dart';
+import 'screens/landing_screen.dart';
+import 'screens/profile_selection_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'shared/widgets/samanvaya_editorial.dart';
 
@@ -67,14 +73,30 @@ Future<void> main() async {
     config: config,
     serverpodClient: config.useMockServices ? null : client,
   );
+  final profileController = AssistanceProfileController();
+  await profileController.load();
+  final anonymousAuthService = config.useMockServices
+      ? AnonymousAuthService.mock()
+      : AnonymousAuthService.fromClient(
+          client: client,
+          waitForSessionRestore: authValidationFuture != null
+              ? () async {
+                  await authValidationFuture;
+                }
+              : null,
+        );
 
   runApp(
     SamanvayaApp(
       dependencies: dependencies,
+      profileController: profileController,
+      anonymousAuthService: anonymousAuthService,
       ownsDependencies: true,
     ),
   );
 }
+
+enum _OnboardingStage { landing, profileSelection, complete }
 
 /// Root widget wiring all four Samanvaya modules into [SamanvayaHomeShell]
 /// with a single application-owned [AppDependencies] container and shared
@@ -83,6 +105,8 @@ class SamanvayaApp extends StatefulWidget {
   const SamanvayaApp({
     super.key,
     required this.dependencies,
+    this.profileController,
+    this.anonymousAuthService,
     this.ownsDependencies = false,
     this.initialTabIndex = 3,
     this.blindAssistanceControllerFactory,
@@ -93,7 +117,16 @@ class SamanvayaApp extends StatefulWidget {
   /// Shared dependency container initialized during bootstrap.
   final AppDependencies dependencies;
 
-  /// When `true`, disposes [dependencies] when this widget leaves the tree.
+  /// Optional local-only accessibility profile controller enabling the landing
+  /// page -> profile selection -> personalized dashboard flow.
+  final AssistanceProfileController? profileController;
+
+  /// Optional coordinator establishing an individual anonymous Serverpod
+  /// session on first-time onboarding completion without email or OTP.
+  final AnonymousAuthService? anonymousAuthService;
+
+  /// When `true`, disposes [dependencies] (and owned profile controller) when
+  /// this widget leaves the tree.
   final bool ownsDependencies;
 
   /// Initial primary tab index (`0` Blind, `1` Sign, `2` Environment, `3` Accessibility).
@@ -115,12 +148,104 @@ class SamanvayaApp extends StatefulWidget {
 }
 
 class _SamanvayaAppState extends State<SamanvayaApp> {
+  late _OnboardingStage _stage;
+  bool _isAuthenticating = false;
+  String? _authErrorMessage;
+  AssistanceProfile? _pendingProfile;
+
+  @override
+  void initState() {
+    super.initState();
+    final controller = widget.profileController;
+    _stage = (controller == null || controller.hasProfile)
+        ? _OnboardingStage.complete
+        : _OnboardingStage.landing;
+  }
+
   @override
   void dispose() {
     if (widget.ownsDependencies) {
+      widget.profileController?.dispose();
       widget.dependencies.dispose();
     }
     super.dispose();
+  }
+
+  void _openProfileSwitcher() {
+    setState(() {
+      _authErrorMessage = null;
+      _pendingProfile = null;
+      _stage = _OnboardingStage.profileSelection;
+    });
+  }
+
+  Future<void> _selectProfileAndEnter(AssistanceProfile profile) async {
+    final controller = widget.profileController;
+    final isSwitchingExistingProfile = controller?.hasProfile ?? false;
+
+    // Switching accessibility profiles never creates a new server account and
+    // preserves all existing preferences, quick phrases, and session identity.
+    if (isSwitchingExistingProfile || widget.anonymousAuthService == null) {
+      await controller?.selectProfile(profile);
+      if (mounted) {
+        setState(() {
+          _authErrorMessage = null;
+          _pendingProfile = null;
+          _stage = _OnboardingStage.complete;
+        });
+      }
+      return;
+    }
+
+    if (_isAuthenticating) {
+      return;
+    }
+
+    setState(() {
+      _isAuthenticating = true;
+      _authErrorMessage = null;
+      _pendingProfile = profile;
+    });
+
+    final result = await widget.anonymousAuthService!.ensureSession();
+    if (!mounted) {
+      return;
+    }
+
+    if (result.isSuccess) {
+      await controller?.selectProfile(profile);
+      if (mounted) {
+        setState(() {
+          _isAuthenticating = false;
+          _authErrorMessage = null;
+          _pendingProfile = null;
+          _stage = _OnboardingStage.complete;
+        });
+      }
+      return;
+    }
+
+    // Backend unavailable or rate-limited: stay honest, do not fake auth.
+    setState(() {
+      _isAuthenticating = false;
+      _authErrorMessage = result.message;
+    });
+  }
+
+  Future<void> _continueLocalOnly() async {
+    final profile = _pendingProfile;
+    if (profile == null) {
+      return;
+    }
+    await widget.profileController?.selectProfile(profile);
+    if (mounted) {
+      setState(() {
+        _isAuthenticating = false;
+        _authErrorMessage = null;
+        _pendingProfile = null;
+        _stage = _OnboardingStage.complete;
+      });
+    }
   }
 
   Widget _buildBlindAssistance(BuildContext context) {
@@ -175,9 +300,50 @@ class _SamanvayaAppState extends State<SamanvayaApp> {
 
   @override
   Widget build(BuildContext context) {
+    final profileController = widget.profileController;
+    final activeProfile = profileController?.profile;
+
+    Widget? onboardingHome;
+    if (profileController != null && _stage != _OnboardingStage.complete) {
+      onboardingHome = switch (_stage) {
+        _OnboardingStage.landing => SamanvayaLandingScreen(
+          onGetStarted: () =>
+              setState(() => _stage = _OnboardingStage.profileSelection),
+        ),
+        _OnboardingStage.profileSelection => AssistanceProfileSelectionScreen(
+          initialSelection: _pendingProfile ?? activeProfile,
+          speechCoordinator: widget.dependencies.speechCoordinator,
+          isSubmitting: _isAuthenticating,
+          authErrorMessage: _authErrorMessage,
+          onRetryAuth: _pendingProfile != null
+              ? () => _selectProfileAndEnter(_pendingProfile!)
+              : null,
+          onContinueLocalOnly: _pendingProfile != null
+              ? _continueLocalOnly
+              : null,
+          onBack: activeProfile != null
+              ? () => setState(() {
+                  _authErrorMessage = null;
+                  _pendingProfile = null;
+                  _stage = _OnboardingStage.complete;
+                })
+              : () => setState(() {
+                  _authErrorMessage = null;
+                  _pendingProfile = null;
+                  _stage = _OnboardingStage.landing;
+                }),
+          onContinue: _selectProfileAndEnter,
+        ),
+        _OnboardingStage.complete => null,
+      };
+    }
+
     return SamanvayaHomeShell(
       dependencies: widget.dependencies,
       initialTabIndex: widget.initialTabIndex,
+      activeProfile: activeProfile,
+      onSwitchProfile: profileController != null ? _openProfileSwitcher : null,
+      onboardingHome: onboardingHome,
       blindAssistanceBuilder: _buildBlindAssistance,
       signCommunicationBuilder: _buildSignCommunication,
       signInBuilder: _buildSignIn,
@@ -303,6 +469,9 @@ class _SignCommunicationHostState extends State<_SignCommunicationHost> {
 }
 
 /// Editorial return view displayed on `/sign-in` once the user is signed in.
+///
+/// Clearly distinguishes email-authenticated accounts from OTP-free anonymous
+/// device sessions without claiming anonymous-to-email account linking works.
 class _AuthenticatedAccountView extends StatelessWidget {
   const _AuthenticatedAccountView({
     required this.dependencies,
@@ -328,62 +497,82 @@ class _AuthenticatedAccountView extends StatelessWidget {
             padding: EdgeInsets.all(a11y.pagePadding),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
-              child: SamanvayaHeroPanel(
-                eyebrow: 'Samanvaya Account',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Text(
-                      'You are signed in',
-                      style: textTheme.headlineSmall?.copyWith(
-                        color: a11y.onHeroSurface,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Your accessibility preferences and AAC quick phrases '
-                      'sync securely with your Samanvaya Serverpod account.',
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: a11y.onHeroMuted,
-                      ),
-                    ),
-                    SizedBox(height: a11y.sectionSpacing),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: a11y.onHeroSurface,
-                        foregroundColor: colors.onSurface,
-                      ),
-                      onPressed: onReturn,
-                      icon: const Icon(Icons.arrow_back),
-                      label: const Text('Back to Samanvaya'),
-                    ),
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: a11y.onHeroSurface,
-                        side: BorderSide(
-                          color: a11y.onHeroSurface.withValues(alpha: 0.45),
+              child: FutureBuilder<UserDisplayProfile>(
+                future: dependencies.accessibilityProfileService.getProfile(),
+                builder: (context, snapshot) {
+                  final email = snapshot.data?.email;
+                  final hasEmail = email != null && email.isNotEmpty;
+
+                  return SamanvayaHeroPanel(
+                    eyebrow: hasEmail ? 'Email Account' : 'Device Session',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Text(
+                          hasEmail
+                              ? 'You are signed in with email'
+                              : 'Active OTP-free device session',
+                          style: textTheme.headlineSmall?.copyWith(
+                            color: a11y.onHeroSurface,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      onPressed: () async {
-                        try {
-                          await onSignOut();
-                        } catch (error) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Sign out failed: $error'),
-                              ),
-                            );
-                          }
-                        }
-                      },
-                      icon: const Icon(Icons.logout),
-                      label: const Text('Sign out'),
+                        const SizedBox(height: 8),
+                        Text(
+                          hasEmail
+                              ? 'Signed in as $email. Your accessibility '
+                                    'preferences and AAC quick phrases sync '
+                                    'with your Samanvaya Serverpod account.'
+                              : 'Your accessibility preferences and AAC quick '
+                                    'phrases are stored in an individual '
+                                    'Serverpod session on this device. Your '
+                                    'selected accessibility profile stays local '
+                                    'to this device. Linking an anonymous '
+                                    'session to an email account or syncing '
+                                    'anonymous data across devices is not '
+                                    'currently supported.',
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: a11y.onHeroMuted,
+                          ),
+                        ),
+                        SizedBox(height: a11y.sectionSpacing),
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: a11y.onHeroSurface,
+                            foregroundColor: colors.onSurface,
+                          ),
+                          onPressed: onReturn,
+                          icon: const Icon(Icons.arrow_back),
+                          label: const Text('Back to Samanvaya'),
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: a11y.onHeroSurface,
+                            side: BorderSide(
+                              color: a11y.onHeroSurface.withValues(alpha: 0.45),
+                            ),
+                          ),
+                          onPressed: () async {
+                            try {
+                              await onSignOut();
+                            } catch (error) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Sign out failed: $error'),
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                          icon: const Icon(Icons.logout),
+                          label: const Text('Sign out'),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
           ),
