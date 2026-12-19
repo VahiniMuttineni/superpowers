@@ -86,6 +86,12 @@ flutter:
     - assets/blind_assistance/labelmap.txt
     - assets/blind_assistance/LICENSE.txt
     - assets/blind_assistance/NOTICE.txt
+    - assets/avatar/avatar_stage.html
+    - assets/avatar/temporary_humanoid_fixture.glb
+    - assets/avatar/vendor/three.min.js
+    - assets/avatar/vendor/GLTFLoader.js
+    - assets/avatar/vendor/LICENSE.txt
+    - assets/sign_animations/isl_vocabulary_manifest.json
 
   # To add custom fonts to your application, add a fonts section here,
   # in this "flutter" section. Each entry in this list should have a
