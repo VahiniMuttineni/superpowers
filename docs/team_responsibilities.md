@@ -14,7 +14,7 @@
 | `feature/member-3` | Member 3 — Deaf & Sign Communication | `dc724ef` (no teammate commits yet) |
 | `feature/member-4` | Member 4 — Environmental & Accessibility | `dc724ef` (no teammate commits yet) |
 
-> **Branch names remain unchanged.** Do **not** rename existing `member_2`, `member_3`, or `member_4` directories until the coordinated migration step in Section 5 is executed.
+> **Branch names remain unchanged.** Feature directories have been migrated cleanly via `git mv` to the official Stage 4.4 layout (see Section 5).
 
 ## 2. Official Responsibilities & Single-Owner File Matrix
 
@@ -32,14 +32,14 @@
 
 ### Member 2 — Blind & Visual Assistance (`feature/member-2`)
 - **Responsibilities:** Camera permissions & UI, object & person detection, basic obstacle awareness, OCR for documents & signboards, TTS voice announcements, vibration alerts, real-device testing.
-- **Target owned paths** *(current placeholder: `lib/features/member_2/`)*:
+- **Owned paths:**
   - `samanvaya_flutter/lib/features/blind_assistance/`
   - `samanvaya_flutter/assets/blind_assistance/`
   - `samanvaya_flutter/test/features/blind_assistance/`
 
 ### Member 3 — Deaf & Sign Communication (`feature/member-3`)
 - **Responsibilities:** Live speech-to-text, text-to-speech, **exclusive owner** of virtual 3D human avatar integration, sign-language animation creation & integration, text-to-sign avatar demo, limited sign-to-speech gesture recognition, captions & communication UI.
-- **Target owned paths** *(current placeholder: `lib/features/member_3/`)*:
+- **Owned paths:**
   - `samanvaya_flutter/lib/features/sign_communication/`
   - `samanvaya_flutter/assets/avatar/`
   - `samanvaya_flutter/assets/sign_animations/`
@@ -48,7 +48,7 @@
 
 ### Member 4 — Environmental & Accessibility (`feature/member-4`)
 - **Responsibilities:** GPS & location-based features, weather info & environmental alerts, motion sensors if useful, accessibility profile & preference screens, AAC communication board with quick phrases, local-first visual schedules, sensory-friendly mode, **main navigation & shared application UI & theme**.
-- **Target owned paths** *(current placeholder: `lib/features/member_4/`)*:
+- **Owned paths:**
   - `samanvaya_flutter/lib/features/environmental/`
   - `samanvaya_flutter/lib/features/accessibility/`
   - `samanvaya_flutter/lib/navigation/` (app shell & main navigation)
@@ -79,17 +79,12 @@
 | **Member 3** | None (ephemeral audio/captions; bundled avatar assets) | Consumes `PreferencesService` | Request via Member 1 |
 | **Member 4** | None (visual schedules local-first; GPS/weather ephemeral) | Consumes `PreferencesService`, `QuickPhraseService`, `AccessibilityProfileService` | Request via Member 1 |
 
-## 5. Safe Coordinated Folder Migration Strategy (`member_X/` → Official Names)
+## 5. Folder Migration Status (Completed on `integration`)
 
-Verified via `git fetch origin` and `git ls-remote --heads origin`: **all 5 branches are still at baseline `dc724ef` with zero teammate commits.** No files will be duplicated or overwritten during migration.
+After confirming all three teammates had no local feature changes, the directory migration was executed cleanly via `git mv` on `integration` (zero duplicates, full history preserved):
+- `lib/features/member_2/` → `lib/features/blind_assistance/`
+- `lib/features/member_3/` → `lib/features/sign_communication/`
+- `lib/features/member_4/` → `lib/features/environmental/` (+ new `lib/features/accessibility/` with matching subfolders)
+- Added `lib/navigation/`, `assets/{blind_assistance,avatar,sign_animations,environmental,accessibility}/`, and `test/features/{blind_assistance,sign_communication,environmental,accessibility}/`.
 
-**Executed only once approved in a single dedicated Checkpoint 1 PR on `integration`:**
-1. Freeze feature branch edits briefly (notify team before executing).
-2. On `integration`, Member 1 runs `git mv` (preserving Git history) — never copy-and-leave-duplicates:
-   - `samanvaya_flutter/lib/features/member_2` → `samanvaya_flutter/lib/features/blind_assistance`
-   - `samanvaya_flutter/lib/features/member_3` → `samanvaya_flutter/lib/features/sign_communication`
-   - `samanvaya_flutter/lib/features/member_4` → split cleanly into `samanvaya_flutter/lib/features/environmental` and `samanvaya_flutter/lib/features/accessibility`
-   - Create `lib/navigation/`, `assets/{blind_assistance,avatar,sign_animations,environmental,accessibility}/`, and `test/features/{blind_assistance,sign_communication,environmental,accessibility}/`.
-3. Update `samanvaya_flutter/lib/features/README.md`, `README.md`, and route imports in that same single commit.
-4. Run `dart analyze`, `dart format --output=none --set-exit-if-changed .`, and merge into `integration`.
-5. Push `origin/integration`; Members 2, 3, and 4 immediately run `git fetch origin && git merge origin/integration` on their unchanged branches (`feature/member-2`, `feature/member-3`, `feature/member-4`).
+**Next step for teammates:** Run `git fetch origin && git merge origin/integration` on `feature/member-2`, `feature/member-3`, and `feature/member-4` before starting development.

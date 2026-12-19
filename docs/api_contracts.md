@@ -115,7 +115,7 @@ All local feature controllers expose four explicit states:
 
 ## 5. Member 2 Contracts — Blind & Visual Assistance (`feature/member-2`)
 
-**Target folder:** `features/blind_assistance/` (current placeholder: `features/member_2/` — do not rename yet).
+**Owned folder:** `samanvaya_flutter/lib/features/blind_assistance/` (with `assets/blind_assistance/` and `test/features/blind_assistance/`).
 
 **Entry screen:** `BlindAssistanceScreen` | **Route:** `/blind-assistance` | **Serverpod RPCs:** None required for MVP.
 
@@ -199,7 +199,7 @@ All local feature controllers expose four explicit states:
 
 ## 6. Member 3 Contracts — Deaf & Sign Communication (`feature/member-3`)
 
-**Target ownership:** `features/sign_communication/`, `assets/avatar/`, `assets/sign_animations/` (current placeholder: `features/member_3/` — do not rename yet).
+**Owned folders:** `samanvaya_flutter/lib/features/sign_communication/`, `assets/avatar/`, `assets/sign_animations/` (with `test/features/sign_communication/`).
 
 **Entry screen:** `SignCommunicationScreen` | **Route:** `/sign-communication` | **Serverpod RPCs:** None required for MVP.
 
@@ -294,7 +294,7 @@ All local feature controllers expose four explicit states:
 
 ## 7. Member 4 Contracts — Environmental & Accessibility (`feature/member-4`)
 
-**Target ownership:** `features/environmental/`, `features/accessibility/`, `navigation/`, shared app UI & theme (current placeholder: `features/member_4/` — do not rename yet).
+**Owned folders:** `samanvaya_flutter/lib/features/environmental/`, `samanvaya_flutter/lib/features/accessibility/`, `samanvaya_flutter/lib/navigation/`, shared app UI & theme (with namespaced assets & tests).
 
 **Entry screens & routes:**
 - `EnvironmentalScreen` | `/environmental`

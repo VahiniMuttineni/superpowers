@@ -19,9 +19,9 @@ Samanvaya is a hackathon project built with **Flutter**, **Dart**, **Serverpod 4
 | Member | Role | Branch | Target Module(s) |
 | --- | --- | --- | --- |
 | **Member 1** | Backend & Integration | `integration` | `samanvaya_server/`, `samanvaya_client/`, `lib/core/`, `lib/main.dart`, deps, permissions, migrations, Serverpod Cloud |
-| **Member 2** | Blind & Visual Assistance | `feature/member-2` | `features/blind_assistance/` *(current placeholder: `member_2/`)* |
-| **Member 3** | Deaf & Sign Communication *(owns 3D avatar)* | `feature/member-3` | `features/sign_communication/`, `assets/avatar/`, `assets/sign_animations/` *(current placeholder: `member_3/`)* |
-| **Member 4** | Environmental & Accessibility | `feature/member-4` | `features/environmental/`, `features/accessibility/`, `navigation/`, shared UI & theme *(current placeholder: `member_4/`)* |
+| **Member 2** | Blind & Visual Assistance | `feature/member-2` | `features/blind_assistance/`, `assets/blind_assistance/`, `test/features/blind_assistance/` |
+| **Member 3** | Deaf & Sign Communication *(owns 3D avatar)* | `feature/member-3` | `features/sign_communication/`, `assets/avatar/`, `assets/sign_animations/`, `test/features/sign_communication/` |
+| **Member 4** | Environmental & Accessibility | `feature/member-4` | `features/environmental/`, `features/accessibility/`, `navigation/`, shared UI & theme, namespaced assets & tests |
 
 ## Current Repository Structure
 
@@ -55,11 +55,13 @@ samanvaya/
     └── lib/
         ├── app/                  # routes/, theme/
         ├── core/                 # config/, constants/, services/, utils/, widgets/
-        ├── features/             # Independent feature modules (placeholders retained)
+        ├── navigation/           # Main navigation & app shell (Member 4)
+        ├── features/             # Independent feature modules
         │   ├── README.md
-        │   ├── member_2/         # Target: blind_assistance/
-        │   ├── member_3/         # Target: sign_communication/
-        │   └── member_4/         # Target: environmental/ + accessibility/
+        │   ├── blind_assistance/   # Member 2
+        │   ├── sign_communication/ # Member 3
+        │   ├── environmental/      # Member 4
+        │   └── accessibility/      # Member 4
         ├── screens/              # Starter greetings & sign-in screens
         ├── shared/               # extensions/, models/, widgets/
         ├── client.dart           # Serverpod client initialization

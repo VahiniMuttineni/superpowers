@@ -2,15 +2,15 @@
 
 This directory contains independent feature modules for the Samanvaya Flutter frontend.
 
-## Current Placeholder vs. Official Target Mapping
+## Feature Module Ownership
 
-Existing folders are preserved for now until the coordinated Checkpoint 1 `git mv` migration (see [docs/team_responsibilities.md](../../../docs/team_responsibilities.md)):
+The official Stage 4.4 directory layout is now established on `integration` (branch names remain unchanged):
 
-| Current Placeholder | Target Official Folder(s) | Owner | Branch |
-| --- | --- | --- | --- |
-| `member_2/` | `blind_assistance/` | Member 2 — Blind & Visual Assistance | `feature/member-2` |
-| `member_3/` | `sign_communication/` *(+ `assets/avatar/`, `assets/sign_animations/`)* | Member 3 — Deaf & Sign Communication *(exclusive 3D avatar owner)* | `feature/member-3` |
-| `member_4/` | `environmental/` & `accessibility/` *(+ `lib/navigation/` & theme)* | Member 4 — Environmental & Accessibility | `feature/member-4` |
+| Folder(s) | Owner | Branch |
+| --- | --- | --- |
+| `blind_assistance/` *(+ `assets/blind_assistance/`, `test/features/blind_assistance/`)* | Member 2 — Blind & Visual Assistance | `feature/member-2` |
+| `sign_communication/` *(+ `assets/avatar/`, `assets/sign_animations/`, `test/features/sign_communication/`)* | Member 3 — Deaf & Sign Communication *(exclusive 3D avatar owner)* | `feature/member-3` |
+| `environmental/` & `accessibility/` *(+ `lib/navigation/`, theme, namespaced assets & tests)* | Member 4 — Environmental & Accessibility | `feature/member-4` |
 
 ## Structure of a Feature Module
 

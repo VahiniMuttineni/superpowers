@@ -67,7 +67,7 @@ Check out **only** your assigned branch:
 ### Member 3 Deliverables (`feature/member-3`)
 1. `SignCommunicationScreen` placeholder entry screen (captions + avatar area + gesture status placeholder).
 2. Stub local interfaces + mocks: `SpeechToTextService`, `CommunicationTtsService`, `SignRecognitionService`, `TextToSignService`, `SignAvatarService`, `SignAvatarViewContract`.
-3. Placeholder folders `assets/avatar/` and `assets/sign_animations/` (once folder migration runs).
+3. Directories `assets/avatar/` and `assets/sign_animations/` are ready for bundled avatar & animation assets.
 4. Widget test verifying `SignCommunicationScreen` and avatar fallback state with mocks.
 
 ### Member 4 Deliverables (`feature/member-4`)
@@ -116,7 +116,7 @@ Open PRs into **`integration`** (never directly to `main`). Keep PRs small, scop
 
 ## 8. Checkpoint 1 Acceptance Criteria
 
-- [ ] Coordinated folder migration executed cleanly via `git mv` (zero duplicate files).
+- [x] Coordinated folder migration executed cleanly via `git mv` (zero duplicate files).
 - [ ] All stub screens, service interfaces, mocks, `AppRoutes`, `AppTheme`, and `SamanvayaHomeShell` compile with `dart analyze` (`No issues found!`) and `dart format --output=none --set-exit-if-changed .`.
 - [ ] App launches in guest mode and navigates between all feature routes without an active backend migration or cloud deployment.
 - [ ] Every member has pulled Checkpoint 1 from `origin/integration` onto their feature branch.

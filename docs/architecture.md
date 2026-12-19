@@ -50,11 +50,9 @@ flowchart LR
 | **Client** | `samanvaya_client/` | Generated (Member 1) | Auto-generated RPC client & serializable protocol models. Never edit manually. |
 | **Flutter App** | `samanvaya_flutter/` | Hybrid (see ownership below) | `main.dart` bootstrap & `core/` (Member 1); app shell, `navigation/`, shared UI & theme (Member 4); feature modules (Members 2, 3, 4). |
 
-## 4. Current vs. Target Flutter Structure
+## 4. Flutter Structure (`samanvaya_flutter/lib/`)
 
-Current directories on `integration` retain `member_2/`, `member_3/`, and `member_4/` placeholders (do **not** rename yet — see migration strategy in [Team Responsibilities](./team_responsibilities.md)).
-
-### Target Official Structure (`samanvaya_flutter/lib/`)
+All official feature, navigation, asset, and test directories are now established on `integration`.
 
 ```text
 samanvaya_flutter/lib/
@@ -78,10 +76,10 @@ samanvaya_flutter/lib/
 ├── screens/                      # Starter Serverpod screens (greetings_screen, sign_in_screen) — preserved
 └── features/
     ├── README.md
-    ├── blind_assistance/         # Member 2 (current placeholder: member_2/)
-    ├── sign_communication/       # Member 3 (current placeholder: member_3/)
-    ├── environmental/            # Member 4 (current placeholder: member_4/)
-    └── accessibility/            # Member 4 (current placeholder: member_4/)
+    ├── blind_assistance/         # Member 2
+    ├── sign_communication/       # Member 3
+    ├── environmental/            # Member 4
+    └── accessibility/            # Member 4
 ```
 
 ### Target Namespaced Asset & Test Layout
