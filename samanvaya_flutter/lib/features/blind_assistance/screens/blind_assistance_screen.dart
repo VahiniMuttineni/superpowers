@@ -214,7 +214,7 @@ class _BlindAssistanceScreenState extends State<BlindAssistanceScreen>
                 return SingleChildScrollView(
                   padding: EdgeInsets.symmetric(
                     horizontal: isWide ? 28 : 16,
-                    vertical: 20,
+                    vertical: isWide ? 20 : 12,
                   ),
                   child: Center(
                     child: ConstrainedBox(

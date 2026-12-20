@@ -290,84 +290,96 @@ class _QuickPhrasesBoardScreenState extends State<QuickPhrasesBoardScreen> {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Quick Phrases'),
-        actions: <Widget>[
-          IconButton(
-            tooltip: 'Refresh quick phrases',
-            onPressed: () =>
-                _controller.load(category: _controller.selectedCategory),
-            icon: const Icon(Icons.refresh),
+    return LayoutBuilder(
+      builder: (context, screenConstraints) {
+        final isMobile = screenConstraints.maxWidth < 720;
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Quick Phrases'),
+            actions: <Widget>[
+              IconButton(
+                tooltip: 'Refresh quick phrases',
+                onPressed: () =>
+                    _controller.load(category: _controller.selectedCategory),
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
           ),
-        ],
-      ),
-      floatingActionButton: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) {
-          if (_controller.state.isLoading) {
-            return const SizedBox.shrink();
-          }
-          return FloatingActionButton.extended(
-            key: const Key('add_quick_phrase_fab'),
-            onPressed: _controller.state.isSubmitting ? null : _openAddSheet,
-            icon: const Icon(Icons.add),
-            label: const Text('Add phrase'),
-          );
-        },
-      ),
-      body: SafeArea(
-        child: ListenableBuilder(
-          listenable: _controller,
-          builder: (context, _) {
-            final state = _controller.state;
+          floatingActionButton: ListenableBuilder(
+            listenable: _controller,
+            builder: (context, _) {
+              final state = _controller.state;
+              final hasVisiblePhrases =
+                  (state.data ?? const <QuickPhraseItem>[]).isNotEmpty;
+              if (state.isLoading || (isMobile && !hasVisiblePhrases)) {
+                return const SizedBox.shrink();
+              }
+              return FloatingActionButton.extended(
+                key: const Key('add_quick_phrase_fab'),
+                onPressed: state.isSubmitting ? null : _openAddSheet,
+                icon: const Icon(Icons.add),
+                label: const Text('Add phrase'),
+              );
+            },
+          ),
+          body: SafeArea(
+            child: ListenableBuilder(
+              listenable: _controller,
+              builder: (context, _) {
+                final state = _controller.state;
+                final hasVisiblePhrases =
+                    (state.data ?? const <QuickPhraseItem>[]).isNotEmpty;
 
-            return LayoutBuilder(
-              builder: (context, constraints) {
-                final isWide = constraints.maxWidth >= 760;
-                final maxWidth = isWide ? 960.0 : 580.0;
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isWide = constraints.maxWidth >= 760;
+                    final maxWidth = isWide ? 960.0 : 580.0;
 
-                return SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(
-                    a11y.pagePadding,
-                    a11y.pagePadding,
-                    a11y.pagePadding,
-                    a11y.pagePadding + 88,
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: maxWidth),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          _buildStorageStatusCard(
-                            state: state,
-                            a11y: a11y,
-                            colors: colors,
-                            textTheme: textTheme,
-                          ),
-                          const SizedBox(height: 8),
-                          _buildSpeechBanner(a11y, colors, textTheme),
-                          SizedBox(height: a11y.itemSpacing),
-                          _buildCategoryFilter(a11y),
-                          SizedBox(height: a11y.sectionSpacing),
-                          _buildContent(
-                            state: state,
-                            isWide: isWide,
-                            a11y: a11y,
-                            colors: colors,
-                            textTheme: textTheme,
-                          ),
-                        ],
+                    return SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        a11y.pagePadding,
+                        a11y.pagePadding,
+                        a11y.pagePadding,
+                        a11y.pagePadding +
+                            (isMobile && !hasVisiblePhrases ? 0 : 88),
                       ),
-                    ),
-                  ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: maxWidth),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              _buildStorageStatusCard(
+                                state: state,
+                                a11y: a11y,
+                                colors: colors,
+                                textTheme: textTheme,
+                              ),
+                              const SizedBox(height: 8),
+                              _buildSpeechBanner(a11y, colors, textTheme),
+                              SizedBox(height: a11y.itemSpacing),
+                              _buildCategoryFilter(a11y),
+                              SizedBox(height: a11y.sectionSpacing),
+                              _buildContent(
+                                state: state,
+                                isWide: isWide,
+                                a11y: a11y,
+                                colors: colors,
+                                textTheme: textTheme,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 );
               },
-            );
-          },
-        ),
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -741,6 +753,7 @@ class _QuickPhrasesBoardScreenState extends State<QuickPhrasesBoardScreen> {
                   ),
                   SizedBox(height: a11y.itemSpacing),
                   FilledButton.icon(
+                    key: const Key('add_first_quick_phrase_button'),
                     onPressed: _openAddSheet,
                     icon: const Icon(Icons.add),
                     label: const Text('Add first phrase'),

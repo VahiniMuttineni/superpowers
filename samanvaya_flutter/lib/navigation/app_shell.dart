@@ -548,7 +548,8 @@ class _HomeScaffold extends StatelessWidget {
           body: Column(
             children: <Widget>[
               Container(
-                constraints: const BoxConstraints(minHeight: 62),
+                key: const Key('shell_mobile_header'),
+                constraints: const BoxConstraints(minHeight: 58),
                 decoration: BoxDecoration(
                   color: a11y.highContrast
                       ? colors.surface
@@ -564,48 +565,41 @@ class _HomeScaffold extends StatelessWidget {
                   bottom: false,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
+                      horizontal: 12,
+                      vertical: 4,
                     ),
                     child: Row(
                       children: <Widget>[
-                        const Expanded(child: _BrandMark(compact: false)),
-                        if (onSwitchProfile != null) ...<Widget>[
-                          const SizedBox(width: 6),
+                        const Expanded(
+                          child: _BrandMark(compact: false, isMobile: true),
+                        ),
+                        if (onSwitchProfile != null)
                           IconButton(
                             key: const Key('shell_switch_profile_button'),
-                            tooltip: 'Switch Profile',
+                            tooltip: 'Switch Accessibility Profile',
                             style: IconButton.styleFrom(
                               minimumSize: const Size(48, 48),
+                              padding: EdgeInsets.zero,
                               foregroundColor: colors.onSurface,
-                              side: BorderSide(
-                                color: borderColor,
-                                width: a11y.borderWidth,
-                              ),
                             ),
                             onPressed: onSwitchProfile,
                             icon: const Icon(
                               Icons.switch_account_outlined,
-                              size: 20,
+                              size: 22,
                             ),
                           ),
-                        ],
-                        const SizedBox(width: 6),
                         IconButton(
                           key: const Key('shell_profile_button'),
                           tooltip: 'Profile & Preferences',
                           style: IconButton.styleFrom(
                             minimumSize: const Size(48, 48),
+                            padding: EdgeInsets.zero,
                             foregroundColor: colors.onSurface,
-                            side: BorderSide(
-                              color: borderColor,
-                              width: a11y.borderWidth,
-                            ),
                           ),
                           onPressed: () => Navigator.of(context).pushNamed(
                             AppRoutes.accessibilityPreferences,
                           ),
-                          icon: const Icon(Icons.person_outline, size: 20),
+                          icon: const Icon(Icons.person_outline, size: 22),
                         ),
                       ],
                     ),
@@ -615,18 +609,11 @@ class _HomeScaffold extends StatelessWidget {
               Expanded(child: activeBody),
             ],
           ),
-          bottomNavigationBar: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(color: borderColor, width: a11y.borderWidth),
-              ),
-            ),
-            child: NavigationBar(
-              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-              selectedIndex: _displaySelectedIndex,
-              onDestinationSelected: (pos) => onTabSelected(_tabOrder[pos]),
-              destinations: _orderedDestinations,
-            ),
+          bottomNavigationBar: _MobileIconBottomNav(
+            destinations: _orderedDestinations,
+            selectedIndex: _displaySelectedIndex,
+            borderColor: borderColor,
+            onDestinationSelected: (pos) => onTabSelected(_tabOrder[pos]),
           ),
         );
       },
@@ -634,21 +621,137 @@ class _HomeScaffold extends StatelessWidget {
   }
 }
 
+class _MobileIconBottomNav extends StatelessWidget {
+  const _MobileIconBottomNav({
+    required this.destinations,
+    required this.selectedIndex,
+    required this.borderColor,
+    required this.onDestinationSelected,
+  });
+
+  final List<NavigationDestination> destinations;
+  final int selectedIndex;
+  final Color borderColor;
+  final ValueChanged<int> onDestinationSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final a11y = AccessibilityThemeExtension.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final bg = a11y.highContrast ? colors.surface : const Color(0xFFFCFBF7);
+
+    return Container(
+      key: const Key('shell_mobile_bottom_nav'),
+      decoration: BoxDecoration(
+        color: bg,
+        border: Border(
+          top: BorderSide(color: borderColor, width: a11y.borderWidth),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 58,
+          child: Row(
+            children: <Widget>[
+              for (var i = 0; i < destinations.length; i++)
+                Expanded(
+                  child: _MobileNavIconButton(
+                    destination: destinations[i],
+                    selected: i == selectedIndex,
+                    highContrast: a11y.highContrast,
+                    onTap: () => onDestinationSelected(i),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MobileNavIconButton extends StatelessWidget {
+  const _MobileNavIconButton({
+    required this.destination,
+    required this.selected,
+    required this.highContrast,
+    required this.onTap,
+  });
+
+  final NavigationDestination destination;
+  final bool selected;
+  final bool highContrast;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final label = destination.tooltip ?? destination.label;
+    final activeBg = highContrast
+        ? colors.primaryContainer
+        : const Color(0xFFE4ECE5);
+    final iconColor = selected
+        ? (highContrast
+              ? colors.onPrimaryContainer
+              : SamanvayaBrandPalette.forest)
+        : (highContrast ? colors.onSurface : const Color(0xFF486153));
+
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 28,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            alignment: Alignment.center,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: 56,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected ? activeBg : Colors.transparent,
+                borderRadius: BorderRadius.circular(14),
+                border: selected && highContrast
+                    ? Border.all(color: colors.onSurface, width: 2)
+                    : null,
+              ),
+              child: IconTheme(
+                data: IconThemeData(color: iconColor, size: 24),
+                child: selected
+                    ? (destination.selectedIcon ?? destination.icon)
+                    : destination.icon,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _BrandMark extends StatelessWidget {
-  const _BrandMark({required this.compact});
+  const _BrandMark({required this.compact, this.isMobile = false});
 
   final bool compact;
+  final bool isMobile;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final logoSize = isMobile ? 28.0 : 34.0;
 
     if (compact) {
       return Semantics(
         header: true,
         label: 'SAMANVAYA',
-        child: const SamanvayaLogo(size: 34),
+        child: SamanvayaLogo(size: logoSize),
       );
     }
 
@@ -658,8 +761,8 @@ class _BrandMark extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          const SamanvayaLogo(size: 34),
-          const SizedBox(width: 10),
+          SamanvayaLogo(size: logoSize),
+          SizedBox(width: isMobile ? 8 : 10),
           Flexible(
             child: Text(
               'SAMANVAYA',
@@ -667,9 +770,9 @@ class _BrandMark extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: textTheme.titleMedium?.copyWith(
                 color: colors.onSurface,
-                fontSize: 16,
+                fontSize: isMobile ? 14.5 : 16,
                 fontWeight: FontWeight.w600,
-                letterSpacing: 1.6,
+                letterSpacing: isMobile ? 1.2 : 1.6,
               ),
             ),
           ),

@@ -329,8 +329,12 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
                     if (_isLiveCaptionsOnly ||
                         (_textToSignController == null &&
                             _captionsController != null)) {
+                      final isCompact = constraints.maxWidth < 600;
                       return SingleChildScrollView(
-                        padding: EdgeInsets.all(palette.pagePadding),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isCompact ? 14 : palette.pagePadding,
+                          vertical: isCompact ? 12 : palette.pagePadding,
+                        ),
                         child: Center(
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 1180),
@@ -351,8 +355,12 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
                     );
 
                     if (_isTextToSignOnly || _captionsController == null) {
+                      final isCompact = constraints.maxWidth < 600;
                       return SingleChildScrollView(
-                        padding: EdgeInsets.all(palette.pagePadding),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isCompact ? 14 : palette.pagePadding,
+                          vertical: isCompact ? 12 : palette.pagePadding,
+                        ),
                         child: Center(
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 1380),
@@ -440,6 +448,8 @@ class _WorkspaceHeader extends StatelessWidget {
       ),
     };
 
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+
     return Container(
       decoration: BoxDecoration(
         color: palette.background,
@@ -459,17 +469,19 @@ class _WorkspaceHeader extends StatelessWidget {
           ),
           child: Padding(
             padding: EdgeInsets.symmetric(
-              horizontal: palette.pagePadding,
-              vertical: palette.simplifiedLayout ? 14 : 18,
+              horizontal: isCompact ? 16 : palette.pagePadding,
+              vertical: isCompact ? 10 : (palette.simplifiedLayout ? 14 : 18),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  eyebrow,
-                  style: SignEditorialTheme.eyebrowStyle(palette, textScale),
-                ),
-                const SizedBox(height: 4),
+                if (!isCompact) ...[
+                  Text(
+                    eyebrow,
+                    style: SignEditorialTheme.eyebrowStyle(palette, textScale),
+                  ),
+                  const SizedBox(height: 4),
+                ],
                 Semantics(
                   header: true,
                   child: Text(
@@ -477,17 +489,17 @@ class _WorkspaceHeader extends StatelessWidget {
                     style: SignEditorialTheme.displayHeadingStyle(
                       palette,
                       textScale,
-                      size: 28,
+                      size: isCompact ? 24 : 28,
                     ),
                   ),
                 ),
                 if (subtitle != null) ...[
-                  const SizedBox(height: 4),
+                  SizedBox(height: isCompact ? 2 : 4),
                   Text(
                     subtitle,
                     style: TextStyle(
-                      fontSize: 14.5 * textScale,
-                      height: 1.4,
+                      fontSize: (isCompact ? 13.5 : 14.5) * textScale,
+                      height: 1.35,
                       color: palette.textSecondary,
                     ),
                   ),

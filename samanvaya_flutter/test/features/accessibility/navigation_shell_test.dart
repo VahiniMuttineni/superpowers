@@ -19,65 +19,71 @@ void main() {
       expect(contract, isNotNull);
     });
 
-    testWidgets('uses NavigationBar on phone and navigates tabs & subroutes', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'uses icons-only bottom nav on phone and navigates tabs & subroutes',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
 
-      final deps = AppDependencies.mock();
-      addTearDown(deps.dispose);
+        final deps = AppDependencies.mock();
+        addTearDown(deps.dispose);
 
-      await tester.pumpWidget(SamanvayaHomeShell(dependencies: deps));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(SamanvayaHomeShell(dependencies: deps));
+        await tester.pumpAndSettle();
 
-      expect(find.byType(NavigationBar), findsOneWidget);
-      expect(find.byType(NavigationRail), findsNothing);
+        final mobileNav = find.byKey(const Key('shell_mobile_bottom_nav'));
+        expect(mobileNav, findsOneWidget);
+        expect(
+          find.descendant(of: mobileNav, matching: find.byType(Text)),
+          findsNothing,
+        );
+        expect(find.byType(NavigationRail), findsNothing);
 
-      // Member 2 placeholder tab
-      await tester.tap(find.text('Blind'));
-      await tester.pumpAndSettle();
-      expect(find.text('Temporary placeholder · Member 2'), findsOneWidget);
+        // Member 2 placeholder tab
+        await tester.tap(find.byTooltip('Blind & Visual Assistance'));
+        await tester.pumpAndSettle();
+        expect(find.text('Temporary placeholder · Member 2'), findsOneWidget);
 
-      // Member 3 placeholder tab
-      await tester.tap(find.text('Sign'));
-      await tester.pumpAndSettle();
-      expect(find.text('Temporary placeholder · Member 3'), findsOneWidget);
+        // Member 3 placeholder tab
+        await tester.tap(find.byTooltip('Deaf & Sign Communication'));
+        await tester.pumpAndSettle();
+        expect(find.text('Temporary placeholder · Member 3'), findsOneWidget);
 
-      // Environmental tab
-      await tester.tap(find.text('Environment'));
-      await tester.pumpAndSettle();
-      expect(find.text('Environmental'), findsOneWidget);
+        // Environmental tab
+        await tester.tap(find.byTooltip('Environmental & Weather'));
+        await tester.pumpAndSettle();
+        expect(find.text('Environmental'), findsOneWidget);
 
-      // Accessibility tab + navigate to Profile & Preferences
-      await tester.tap(find.text('Accessibility'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('shell_profile_button')));
-      await tester.pumpAndSettle();
-      expect(find.text('Profile & Preferences'), findsOneWidget);
+        // Accessibility tab + navigate to Profile & Preferences
+        await tester.tap(find.byTooltip('Accessibility Hub'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('shell_profile_button')));
+        await tester.pumpAndSettle();
+        expect(find.text('Profile & Preferences'), findsOneWidget);
 
-      // Navigate back and open Quick Phrases board
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const Key('shell_open_quick_phrases_button')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Quick Phrases'), findsOneWidget);
-      expect(find.text('Tap any phrase to speak it aloud'), findsOneWidget);
+        // Navigate back and open Quick Phrases board
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('shell_open_quick_phrases_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Quick Phrases'), findsOneWidget);
+        expect(find.text('Tap any phrase to speak it aloud'), findsOneWidget);
 
-      // Navigate back and open Visual Schedule
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      final openSchedule = find.byKey(
-        const Key('open_visual_schedule_button'),
-      );
-      await tester.ensureVisible(openSchedule);
-      await tester.tap(openSchedule);
-      await tester.pumpAndSettle();
-      expect(find.text('Visual Schedule'), findsOneWidget);
-    });
+        // Navigate back and open Visual Schedule
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        final openSchedule = find.byKey(
+          const Key('open_visual_schedule_button'),
+        );
+        await tester.ensureVisible(openSchedule);
+        await tester.tap(openSchedule);
+        await tester.pumpAndSettle();
+        expect(find.text('Visual Schedule'), findsOneWidget);
+      },
+    );
 
     testWidgets('uses top navigation bar on desktop and updates theme live', (
       tester,
