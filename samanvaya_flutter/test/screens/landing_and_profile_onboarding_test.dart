@@ -98,8 +98,12 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(SamanvayaLogo), findsWidgets);
-        expect(find.text('SAMANVAYA'), findsOneWidget);
-        expect(find.text('A world without barriers.'), findsWidgets);
+        expect(find.text('SAMANVAYA'), findsWidgets);
+        expect(
+          find.text('A World Without Barriers.\nA Future for Everyone.'),
+          findsOneWidget,
+        );
+        expect(find.text('A world without barriers.'), findsOneWidget);
         expect(
           find.text('Different abilities. Equal possibilities.'),
           findsOneWidget,
@@ -107,6 +111,17 @@ void main() {
         expect(find.text('Visual Assistance'), findsOneWidget);
         expect(find.text('Hearing Assistance'), findsOneWidget);
         expect(find.text('Speech Assistance'), findsOneWidget);
+        expect(find.text('Environmental Assistance'), findsOneWidget);
+        expect(
+          find.byKey(const Key('landing_explore_features_button')),
+          findsOneWidget,
+        );
+        expect(find.text('Choose your experience.'), findsOneWidget);
+        expect(find.text('Personalize your assistance.'), findsOneWidget);
+        expect(
+          find.text('Use a focused workspace.'),
+          findsOneWidget,
+        );
 
         final getStarted = find.byKey(const Key('landing_get_started_button'));
         expect(tester.getSize(getStarted).height, greaterThanOrEqualTo(48));
@@ -119,9 +134,19 @@ void main() {
         await tester.tap(signIn);
         expect(signInTapped, 1);
 
-        tester.view.physicalSize = const Size(1200, 900);
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
+        // Verify responsive rendering across all 6 target viewports without overflow.
+        for (final size in const <Size>[
+          Size(1920, 1080),
+          Size(1440, 900),
+          Size(1280, 800),
+          Size(900, 900),
+          Size(390, 844),
+          Size(360, 800),
+        ]) {
+          tester.view.physicalSize = size;
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
       },
     );
   });
@@ -234,10 +259,14 @@ void main() {
 
         expect(profileController.profile, AssistanceProfile.speech);
         expect(
-          find.byKey(const Key('shell_active_profile_banner')),
+          find.byKey(const Key('shell_top_nav_bar')),
           findsOneWidget,
         );
-        expect(find.text('Speech Assistance'), findsOneWidget);
+        expect(
+          find.byKey(const Key('shell_active_profile_banner')),
+          findsNothing,
+        );
+        expect(find.byTooltip('AAC Communication'), findsOneWidget);
 
         // Switch profile -> Hearing Assistance without losing saved phrases.
         await tester.tap(find.byKey(const Key('shell_switch_profile_button')));
@@ -252,7 +281,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(profileController.profile, AssistanceProfile.hearing);
-        expect(find.text('Hearing Assistance'), findsOneWidget);
+        expect(find.byTooltip('Live Captions'), findsOneWidget);
         expect(
           deps.quickPhraseService.phrases.value.length,
           initialPhraseCount,
@@ -323,8 +352,13 @@ void main() {
           expect(tester.takeException(), isNull);
           expect(profileController.profile, AssistanceProfile.visual);
           expect(
-            find.byKey(const Key('shell_active_profile_banner')),
+            find.byKey(const Key('shell_top_nav_bar')),
             findsOneWidget,
+          );
+          expect(find.byType(NavigationRail), findsNothing);
+          expect(
+            find.byKey(const Key('shell_active_profile_banner')),
+            findsNothing,
           );
 
           // Switching profile on desktop also renders cleanly.
@@ -344,6 +378,69 @@ void main() {
 
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
+      },
+    );
+
+    testWidgets(
+      'reloading with saved profile always starts on landing and grants access to all three personalized dashboards',
+      (tester) async {
+        final store = _InMemoryStore();
+        final deps = AppDependencies.mock();
+        await deps.preferencesService.load();
+        await deps.quickPhraseService.load();
+        addTearDown(deps.dispose);
+
+        for (final profile in AssistanceProfile.values) {
+          final profileController = AssistanceProfileController(store: store);
+          await profileController.load();
+
+          await tester.pumpWidget(
+            SamanvayaApp(
+              key: ValueKey<String>('reload-${profile.name}'),
+              dependencies: deps,
+              profileController: profileController,
+              signAvatarServiceFactory: (_) =>
+                  MockSignAvatarService(stepDurationOverride: Duration.zero),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Every launch/reload starts on landing regardless of saved profile.
+          expect(find.text('A world without barriers.'), findsWidgets);
+          await tester.ensureVisible(
+            find.byKey(const Key('landing_get_started_button')),
+          );
+          await tester.tap(find.byKey(const Key('landing_get_started_button')));
+          await tester.pumpAndSettle();
+
+          // Select each profile and verify its personalized dashboard opens.
+          final card = find.byKey(Key('profile_card_${profile.name}'));
+          await tester.ensureVisible(card);
+          await tester.tap(card);
+          await tester.pumpAndSettle();
+          final continueBtn = find.byKey(const Key('profile_continue_button'));
+          await tester.ensureVisible(continueBtn);
+          await tester.tap(continueBtn);
+          await tester.pumpAndSettle();
+
+          expect(profileController.profile, profile);
+          expect(
+            find.byKey(const Key('shell_top_nav_bar')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('shell_active_profile_banner')),
+            findsNothing,
+          );
+          expect(
+            find.byTooltip(
+              profile.navTooltipForTab(profile.defaultCanonicalTabIndex),
+            ),
+            findsOneWidget,
+          );
+
+          profileController.dispose();
+        }
       },
     );
   });

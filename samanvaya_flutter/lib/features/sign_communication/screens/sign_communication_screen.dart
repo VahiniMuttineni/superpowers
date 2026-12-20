@@ -34,12 +34,24 @@ import '../widgets/text_to_sign_panel.dart';
 /// Communication workspace modes exposed on [SignCommunicationScreen].
 enum SignCommunicationMode { liveCaptions, textToSign, signToSpeech }
 
+/// Profile-aware panel visibility for [SignCommunicationScreen].
+///
+/// - [full] renders both Live Captions and the 3D Text-to-Sign studio
+///   (legacy standalone previews/tests only).
+/// - [liveCaptionsOnly] renders solely the spacious Live Captions & Typed Reply
+///   conversation page without instantiating the 3D avatar pipeline.
+/// - [textToSignOnly] renders solely the 3D Text-to-Sign studio without
+///   instantiating microphone / speech-to-text services (shared by Hearing and
+///   Speech Assistance).
+enum SignWorkspaceMode { full, liveCaptionsOnly, textToSignOnly }
+
 /// Entry screen for Member 3 (Deaf & Sign Communication) mapped to
 /// `/sign-communication`.
 class SignCommunicationScreen extends StatefulWidget {
   const SignCommunicationScreen({
     super.key,
     this.initialMode = SignCommunicationMode.liveCaptions,
+    this.workspaceMode = SignWorkspaceMode.full,
     this.speechToTextService,
     this.ttsService,
     this.speechCoordinator,
@@ -51,6 +63,7 @@ class SignCommunicationScreen extends StatefulWidget {
   });
 
   final SignCommunicationMode initialMode;
+  final SignWorkspaceMode workspaceMode;
   final SpeechToTextService? speechToTextService;
   final CommunicationTtsService? ttsService;
   final SpeechCoordinator? speechCoordinator;
@@ -76,9 +89,14 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
   bool _dependenciesBound = false;
   bool _avatarAutoInitAttempted = false;
 
-  late final CaptionsController _captionsController;
-  late final TextToSignController _textToSignController;
-  late final SignToSpeechController _signToSpeechController;
+  CaptionsController? _captionsController;
+  TextToSignController? _textToSignController;
+  SignToSpeechController? _signToSpeechController;
+
+  bool get _isLiveCaptionsOnly =>
+      widget.workspaceMode == SignWorkspaceMode.liveCaptionsOnly;
+  bool get _isTextToSignOnly =>
+      widget.workspaceMode == SignWorkspaceMode.textToSignOnly;
 
   @override
   void initState() {
@@ -111,9 +129,6 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
         _boundPreferencesState!.addListener(_onPreferencesChanged);
       }
 
-      final stt =
-          widget.speechToTextService ??
-          (_ownedStt = createDefaultSpeechToTextService());
       final resolvedCoordinator =
           widget.speechCoordinator ?? scopeDeps?.speechCoordinator;
       final tts =
@@ -126,44 +141,50 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
               : (_ownedMockTts = MockCommunicationTtsService(
                   defaultLocale: _activeConfig.effectiveLocale,
                 )));
-      final recognition =
-          widget.signRecognitionService ??
-          (_ownedSignRecognition = MockSignRecognitionService());
-      final textToSign =
-          widget.textToSignService ??
-          BundledTextToSignService.unavailable(
-            availabilityMessage:
-                'No verified ISL animation clips are currently bundled (excluded pending licensing verification). Unsupported words show explicit text fallback while the 3D avatar remains ready for the technical test pose.',
-          );
-      final avatar =
-          widget.signAvatarService ??
-          (_ownedSignAvatar = KeyframedSignAvatarService(
-            rendererAdapter: WebViewAvatarRendererAdapter(
-              allowTemporaryFixtureFallback: false,
-            ),
-            avatarAssetPath: HumanoidAvatarAssets.realisticAvatarPath,
-            preloadedDefaultPose: HumanoidAvatarAssets.neutralPoseClip(),
-            reduceMotion: _activeConfig.reduceMotion,
-          ));
-
-      _captionsController = CaptionsController(
-        speechToTextService: stt,
-        ttsService: tts,
-        config: _activeConfig,
-      );
-      _textToSignController = TextToSignController(
-        textToSignService: textToSign,
-        signAvatarService: avatar,
-        config: _activeConfig,
-      );
-      _signToSpeechController = SignToSpeechController(
-        signRecognitionService: recognition,
-        ttsService: tts,
-        config: _activeConfig,
-      );
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _maybeAutoInitAvatar();
-      });
+      if (!_isTextToSignOnly) {
+        final stt =
+            widget.speechToTextService ??
+            (_ownedStt = createDefaultSpeechToTextService());
+        final recognition =
+            widget.signRecognitionService ??
+            (_ownedSignRecognition = MockSignRecognitionService());
+        _captionsController = CaptionsController(
+          speechToTextService: stt,
+          ttsService: tts,
+          config: _activeConfig,
+        );
+        _signToSpeechController = SignToSpeechController(
+          signRecognitionService: recognition,
+          ttsService: tts,
+          config: _activeConfig,
+        );
+      }
+      if (!_isLiveCaptionsOnly) {
+        final textToSign =
+            widget.textToSignService ??
+            BundledTextToSignService.unavailable(
+              availabilityMessage:
+                  'No verified ISL animation clips are currently bundled (excluded pending licensing verification). Unsupported words show explicit text fallback while the 3D avatar remains ready for the technical test pose.',
+            );
+        final avatar =
+            widget.signAvatarService ??
+            (_ownedSignAvatar = KeyframedSignAvatarService(
+              rendererAdapter: WebViewAvatarRendererAdapter(
+                allowTemporaryFixtureFallback: false,
+              ),
+              avatarAssetPath: HumanoidAvatarAssets.realisticAvatarPath,
+              preloadedDefaultPose: HumanoidAvatarAssets.neutralPoseClip(),
+              reduceMotion: _activeConfig.reduceMotion,
+            ));
+        _textToSignController = TextToSignController(
+          textToSignService: textToSign,
+          signAvatarService: avatar,
+          config: _activeConfig,
+        );
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _maybeAutoInitAvatar();
+        });
+      }
       return;
     }
 
@@ -214,15 +235,17 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
 
   void _maybeAutoInitAvatar() {
     final avatar = _ownedSignAvatar;
+    final textCtrl = _textToSignController;
     if (!mounted ||
         _avatarAutoInitAttempted ||
         avatar == null ||
+        textCtrl == null ||
         avatar.isRendererReady ||
         avatar.playbackState.value.status != SignAvatarPlaybackStatus.idle) {
       return;
     }
     _avatarAutoInitAttempted = true;
-    unawaited(_textToSignController.initialize());
+    unawaited(textCtrl.initialize());
   }
 
   void _onConfigChanged() {
@@ -250,18 +273,18 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
       highContrast: next.highContrast,
       reduceMotion: next.reduceMotion,
     );
-    _captionsController.updateConfig(next);
-    _textToSignController.updateConfig(next);
-    _signToSpeechController.updateConfig(next);
+    _captionsController?.updateConfig(next);
+    _textToSignController?.updateConfig(next);
+    _signToSpeechController?.updateConfig(next);
   }
 
   @override
   void dispose() {
     widget.configListenable?.removeListener(_onConfigChanged);
     _boundPreferencesState?.removeListener(_onPreferencesChanged);
-    _captionsController.dispose();
-    _textToSignController.dispose();
-    _signToSpeechController.dispose();
+    _captionsController?.dispose();
+    _textToSignController?.dispose();
+    _signToSpeechController?.dispose();
     if (_ownedStt != null) {
       disposeSpeechToTextService(_ownedStt!);
     }
@@ -295,17 +318,53 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _WorkspaceHeader(palette: palette, textScale: scale),
+              _WorkspaceHeader(
+                palette: palette,
+                textScale: scale,
+                workspaceMode: widget.workspaceMode,
+              ),
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
+                    if (_isLiveCaptionsOnly ||
+                        (_textToSignController == null &&
+                            _captionsController != null)) {
+                      return SingleChildScrollView(
+                        padding: EdgeInsets.all(palette.pagePadding),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1180),
+                            child: LiveCaptionsPanel(
+                              controller: _captionsController!,
+                              embedded: true,
+                              stackConversationLayout: true,
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+
+                    final textToSignPanel = TextToSignPanel(
+                      controller: _textToSignController!,
+                      embedded: true,
+                      twoColumnStudio: _isTextToSignOnly,
+                    );
+
+                    if (_isTextToSignOnly || _captionsController == null) {
+                      return SingleChildScrollView(
+                        padding: EdgeInsets.all(palette.pagePadding),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1380),
+                            child: textToSignPanel,
+                          ),
+                        ),
+                      );
+                    }
+
                     final isTwoColumn = constraints.maxWidth >= 980;
                     final captionsPanel = LiveCaptionsPanel(
-                      controller: _captionsController,
-                      embedded: true,
-                    );
-                    final textToSignPanel = TextToSignPanel(
-                      controller: _textToSignController,
+                      controller: _captionsController!,
                       embedded: true,
                     );
 
@@ -347,13 +406,40 @@ class _SignCommunicationScreenState extends State<SignCommunicationScreen> {
 }
 
 class _WorkspaceHeader extends StatelessWidget {
-  const _WorkspaceHeader({required this.palette, required this.textScale});
+  const _WorkspaceHeader({
+    required this.palette,
+    required this.textScale,
+    required this.workspaceMode,
+  });
 
   final SignEditorialPalette palette;
   final double textScale;
+  final SignWorkspaceMode workspaceMode;
 
   @override
   Widget build(BuildContext context) {
+    final (
+      String eyebrow,
+      String title,
+      String? subtitle,
+    ) = switch (workspaceMode) {
+      SignWorkspaceMode.liveCaptionsOnly => (
+        'SAMANVAYA · CONVERSATION SUPPORT',
+        'Live Captions',
+        'Understand conversations and respond with confidence.',
+      ),
+      SignWorkspaceMode.textToSignOnly => (
+        'SAMANVAYA · 3D SIGN STUDIO',
+        'Text-to-Sign',
+        'Explore sign communication through an interactive 3D avatar.',
+      ),
+      SignWorkspaceMode.full => (
+        'SAMANVAYA · HEARING ASSISTANCE',
+        'Deaf & Sign Communication',
+        null,
+      ),
+    };
+
     return Container(
       decoration: BoxDecoration(
         color: palette.background,
@@ -366,33 +452,46 @@ class _WorkspaceHeader extends StatelessWidget {
       ),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1420),
+          constraints: BoxConstraints(
+            maxWidth: workspaceMode == SignWorkspaceMode.liveCaptionsOnly
+                ? 1180
+                : 1380,
+          ),
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: palette.pagePadding,
-              vertical: palette.simplifiedLayout ? 12 : 16,
+              vertical: palette.simplifiedLayout ? 14 : 18,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (!palette.simplifiedLayout) ...[
-                  Text(
-                    'SAMANVAYA · ACCESSIBLE COMMUNICATION',
-                    style: SignEditorialTheme.eyebrowStyle(palette, textScale),
-                  ),
-                  const SizedBox(height: 4),
-                ],
+                Text(
+                  eyebrow,
+                  style: SignEditorialTheme.eyebrowStyle(palette, textScale),
+                ),
+                const SizedBox(height: 4),
                 Semantics(
                   header: true,
                   child: Text(
-                    'Deaf & Sign Communication',
+                    title,
                     style: SignEditorialTheme.displayHeadingStyle(
                       palette,
                       textScale,
-                      size: 24,
+                      size: 28,
                     ),
                   ),
                 ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 14.5 * textScale,
+                      height: 1.4,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

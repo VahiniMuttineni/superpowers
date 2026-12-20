@@ -18,10 +18,16 @@ class LiveCaptionsPanel extends StatefulWidget {
     super.key,
     required this.controller,
     this.embedded = false,
+    this.stackConversationLayout = false,
   });
 
   final CaptionsController controller;
   final bool embedded;
+
+  /// When `true` (dedicated Live Captions page), stacks a spacious full-width
+  /// transcript stage above the Typed Reply conversation panel with larger
+  /// readable transcript typography.
+  final bool stackConversationLayout;
 
   @override
   State<LiveCaptionsPanel> createState() => _LiveCaptionsPanelState();
@@ -59,23 +65,26 @@ class _LiveCaptionsPanelState extends State<LiveCaptionsPanel> {
 
         return LayoutBuilder(
           builder: (context, constraints) {
-            final isWide = constraints.maxWidth >= 880;
+            final isSideBySide =
+                !widget.stackConversationLayout && constraints.maxWidth >= 880;
             final transcriptCard = _buildTranscriptCard(
               ctrl: ctrl,
               palette: palette,
               scale: scale,
-              isWide: isWide,
+              isWide: isSideBySide || widget.stackConversationLayout,
             );
             final replyCard = _buildReplyCard(
               ctrl: ctrl,
               palette: palette,
               scale: scale,
-              isWide: isWide,
+              isWide: isSideBySide || widget.stackConversationLayout,
             );
 
             final content = Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1180),
+                constraints: BoxConstraints(
+                  maxWidth: widget.stackConversationLayout ? 1120 : 1180,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -89,7 +98,7 @@ class _LiveCaptionsPanelState extends State<LiveCaptionsPanel> {
                     if (ctrl.statusInfo.message != null &&
                         ctrl.statusInfo.message!.isNotEmpty)
                       SizedBox(height: palette.itemSpacing),
-                    if (isWide)
+                    if (isSideBySide)
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -271,7 +280,9 @@ class _LiveCaptionsPanelState extends State<LiveCaptionsPanel> {
               label: 'Live Captions Transcript',
               child: Container(
                 constraints: BoxConstraints(
-                  minHeight: isWide ? 360 : (widget.embedded ? 360 : 240),
+                  minHeight: widget.stackConversationLayout
+                      ? 400
+                      : (isWide ? 360 : (widget.embedded ? 360 : 240)),
                 ),
                 padding: const EdgeInsets.all(22),
                 decoration: BoxDecoration(
@@ -380,8 +391,12 @@ class _LiveCaptionsPanelState extends State<LiveCaptionsPanel> {
                           child: Text(
                             segment.text,
                             style: TextStyle(
-                              fontSize: 20.5 * scale,
-                              height: 1.45,
+                              fontSize:
+                                  (widget.stackConversationLayout
+                                      ? 22.0
+                                      : 20.5) *
+                                  scale,
+                              height: 1.5,
                               fontWeight: FontWeight.w600,
                               color: palette.textPrimary,
                             ),

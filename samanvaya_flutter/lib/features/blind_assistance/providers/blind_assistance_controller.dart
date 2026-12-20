@@ -322,8 +322,102 @@ class BlindAssistanceController extends ChangeNotifier {
     }
   }
 
+  /// Whether the real hardware camera stream is currently active.
+  bool get isCameraLive =>
+      !cameraService.isSimulated &&
+      cameraService.status.value == CameraStatus.ready;
+
+  /// Explicitly releases the camera hardware and turns off the browser/OS
+  /// recording indicator while keeping the screen ready to resume on demand.
+  Future<void> pauseCamera() async {
+    if (_isDisposed) return;
+    await stopSpeech();
+    final service = cameraService;
+    if (service is NativeCameraService) {
+      service.setScanningActive(false);
+      _update(
+        _state.copyWith(
+          isScanning: false,
+          cameraStatus: CameraStatus.uninitialized,
+          statusMessage: 'Camera paused — hardware turned off.',
+        ),
+      );
+      await service.pause();
+    } else {
+      _update(
+        _state.copyWith(
+          isScanning: false,
+          statusMessage: 'Scanning paused.',
+        ),
+      );
+    }
+  }
+
+  /// Re-opens the hardware camera after [pauseCamera] without starting
+  /// continuous scanning automatically.
+  Future<void> resumeCamera() async {
+    if (_isDisposed) return;
+    final service = cameraService;
+    if (service is NativeCameraService &&
+        service.status.value != CameraStatus.ready) {
+      await _reopenHardwareCamera(startScanningAfter: false);
+    }
+  }
+
+  Future<void> _reopenHardwareCamera({
+    required bool startScanningAfter,
+  }) async {
+    final service = cameraService;
+    if (service is! NativeCameraService || _isDisposed) return;
+    _update(
+      _state.copyWith(
+        isBusy: true,
+        clearErrorMessage: true,
+        statusMessage: 'Starting camera…',
+      ),
+    );
+    await service.initialize();
+    if (_isDisposed) return;
+    final camStatus = service.status.value;
+    if (camStatus == CameraStatus.ready) {
+      service.setScanningActive(startScanningAfter);
+      _update(
+        _state.copyWith(
+          isBusy: false,
+          loadState: FeatureLoadState.success,
+          cameraStatus: camStatus,
+          isScanning: startScanningAfter,
+          statusMessage: startScanningAfter
+              ? (_state.isDemoMode
+                    ? 'Demo live scan active (simulated frames).'
+                    : 'Live scanning active — analyzing camera stream…')
+              : _readyStatusMessage(),
+          clearErrorMessage: true,
+        ),
+      );
+    } else {
+      _update(
+        _state.copyWith(
+          isBusy: false,
+          loadState: camStatus == CameraStatus.unavailable
+              ? FeatureLoadState.unavailable
+              : FeatureLoadState.error,
+          cameraStatus: camStatus,
+          isScanning: false,
+          errorMessage: camStatus == CameraStatus.permissionDenied
+              ? 'Camera permission was denied. Enable camera access and tap Retry.'
+              : (service.lastError ?? 'Camera failed to restart.'),
+        ),
+      );
+    }
+  }
+
   void setMode(BlindAssistanceMode nextMode) {
     if (_state.mode == nextMode) return;
+    final service = cameraService;
+    if (service is NativeCameraService) {
+      service.setScanningActive(false);
+    }
     _update(
       _state.copyWith(
         mode: nextMode,
@@ -339,21 +433,48 @@ class BlindAssistanceController extends ChangeNotifier {
   void toggleContinuousScan() {
     if (_state.loadState != FeatureLoadState.success) return;
     final next = !_state.isScanning;
+    final service = cameraService;
+
+    if (!next) {
+      // Pausing live scan on real hardware also stops the stream and releases
+      // the webcam so the browser/OS camera indicator turns off immediately.
+      if (service is NativeCameraService) {
+        unawaited(pauseCamera());
+      } else {
+        _update(
+          _state.copyWith(
+            isScanning: false,
+            statusMessage: 'Scanning paused.',
+          ),
+        );
+      }
+      hapticFeedbackService.trigger(HapticPattern.light);
+      return;
+    }
+
+    if (service is NativeCameraService &&
+        service.status.value != CameraStatus.ready) {
+      hapticFeedbackService.trigger(HapticPattern.light);
+      unawaited(_reopenHardwareCamera(startScanningAfter: true));
+      return;
+    }
+
+    if (service is NativeCameraService) {
+      service.setScanningActive(true);
+    }
     _update(
       _state.copyWith(
-        isScanning: next,
-        statusMessage: next
-            ? (_state.isDemoMode
-                  ? 'Demo live scan active (simulated frames).'
-                  : 'Live scanning active — analyzing camera stream…')
-            : 'Scanning paused.',
+        isScanning: true,
+        statusMessage: _state.isDemoMode
+            ? 'Demo live scan active (simulated frames).'
+            : 'Live scanning active — analyzing camera stream…',
       ),
     );
     hapticFeedbackService.trigger(HapticPattern.light);
     // Only trigger an immediate `takePicture()` snapshot in simulated/demo mode
     // (real native mode receives pre-converted YUV420/BGRA RGB tensors directly
     // on `cameraService.frameStream` without stopping the CameraX stream).
-    if (next && cameraService.isSimulated) {
+    if (cameraService.isSimulated) {
       unawaited(scanOnce());
     }
   }
@@ -362,6 +483,14 @@ class BlindAssistanceController extends ChangeNotifier {
   /// on the active mode.
   Future<void> scanOnce() async {
     if (_isDisposed || !_initialized || _analysisInFlight) return;
+    final service = cameraService;
+    if (service is NativeCameraService &&
+        service.status.value != CameraStatus.ready) {
+      await _reopenHardwareCamera(startScanningAfter: false);
+      if (_isDisposed || service.status.value != CameraStatus.ready) {
+        return;
+      }
+    }
     _analysisInFlight = true;
     _update(_state.copyWith(isBusy: true, clearErrorMessage: true));
 

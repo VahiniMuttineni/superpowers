@@ -159,9 +159,10 @@ class _AssistanceProfileSelectionScreenState
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'We will prioritize the tools most helpful to you first. '
-                        'Every profile retains full access to all SAMANVAYA modules, '
-                        'and you can switch anytime in settings.',
+                        'Choose the assistance that best suits your needs. '
+                        'Your workspace will display tools designed for your '
+                        'selected profile. You can switch profiles anytime in '
+                        'settings.',
                         style: textTheme.bodyMedium?.copyWith(
                           color: isHighContrast
                               ? colors.onSurface

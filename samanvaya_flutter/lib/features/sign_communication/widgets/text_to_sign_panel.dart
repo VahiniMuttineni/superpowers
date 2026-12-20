@@ -21,10 +21,16 @@ class TextToSignPanel extends StatefulWidget {
     super.key,
     required this.controller,
     this.embedded = false,
+    this.twoColumnStudio = false,
   });
 
   final TextToSignController controller;
   final bool embedded;
+
+  /// When `true` (dedicated Text-to-Sign page), uses a spacious two-column
+  /// desktop layout with input/drafts/translation on the left and the large
+  /// realistic 3D avatar stage on the right.
+  final bool twoColumnStudio;
 
   @override
   State<TextToSignPanel> createState() => _TextToSignPanelState();
@@ -129,17 +135,70 @@ class _TextToSignPanelState extends State<TextToSignPanel> {
 
         return LayoutBuilder(
           builder: (context, constraints) {
-            final stageHeight = widget.embedded
-                ? (constraints.maxWidth >= 600 ? 460.0 : 390.0)
-                : (constraints.maxWidth >= 960
-                      ? 500.0
-                      : constraints.maxWidth >= 640
-                      ? 440.0
-                      : 380.0);
+            final useTwoColumn =
+                widget.twoColumnStudio && constraints.maxWidth >= 980;
+            final stageHeight = useTwoColumn
+                ? 540.0
+                : (widget.embedded
+                      ? (constraints.maxWidth >= 600 ? 460.0 : 390.0)
+                      : (constraints.maxWidth >= 960
+                            ? 500.0
+                            : constraints.maxWidth >= 640
+                            ? 440.0
+                            : 380.0));
+
+            final inputSection = _buildInputSection(
+              ctrl: ctrl,
+              palette: palette,
+              scale: scale,
+            );
+            final stageSection = SignAvatarViewContract(
+              avatarService: ctrl.avatarService,
+              reduceMotion: cfg.reduceMotion,
+              highContrast: cfg.highContrast,
+              sensoryFriendlyMode: cfg.sensoryFriendlyMode,
+              textScale: scale,
+              sourceText: ctrl.lastResult?.sourceText,
+              fingerspellingActive: ctrl.usedFingerspellingFallback,
+              canReplay: ctrl.canReplay,
+              onReplay: ctrl.replayLast,
+              onPlay: ctrl.playCurrentOrQueued,
+              onUnsupportedToken: ctrl.recordUnsupportedToken,
+              onRetry: ctrl.initialize,
+              stageHeight: stageHeight,
+              showFullControlBar: true,
+              playbackSpeed: ctrl.playbackSpeed,
+              onSpeedChanged: ctrl.setPlaybackSpeed,
+              interSignPauseMs: ctrl.interSignPauseMs,
+              onInterSignPauseChanged: ctrl.setInterSignPauseMs,
+              cameraViewMode: ctrl.cameraViewMode,
+              onCameraViewChanged: ctrl.setCameraViewMode,
+              activeTokenStatus: activeProvenance,
+              queueTokens: ctrl.playbackTokens,
+              skippedPunctuation: ctrl.skippedPunctuation,
+              pendingReviewDrafts: ctrl.activePendingDrafts,
+            );
+            final sequenceSection = _buildSequenceCardsSection(
+              ctrl: ctrl,
+              palette: palette,
+              scale: scale,
+            );
+            final librarySection = _buildGestureLibrarySection(
+              library: ctrl.gestureLibrary,
+              palette: palette,
+              scale: scale,
+            );
+            final recentSection = _buildRecentTranslationsSection(
+              ctrl: ctrl,
+              palette: palette,
+              scale: scale,
+            );
 
             final content = Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1220),
+                constraints: BoxConstraints(
+                  maxWidth: useTwoColumn ? 1380 : 1220,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -153,60 +212,43 @@ class _TextToSignPanelState extends State<TextToSignPanel> {
                       ),
                       SizedBox(height: palette.itemSpacing),
                     ],
-                    // SECTION A — Prominent Text Input and Translation
-                    _buildInputSection(
-                      ctrl: ctrl,
-                      palette: palette,
-                      scale: scale,
-                    ),
-                    SizedBox(height: palette.sectionSpacing),
-                    // SECTION B — Large Full-Body 3D Avatar Stage + Playback Controls
-                    SignAvatarViewContract(
-                      avatarService: ctrl.avatarService,
-                      reduceMotion: cfg.reduceMotion,
-                      highContrast: cfg.highContrast,
-                      sensoryFriendlyMode: cfg.sensoryFriendlyMode,
-                      textScale: scale,
-                      sourceText: ctrl.lastResult?.sourceText,
-                      fingerspellingActive: ctrl.usedFingerspellingFallback,
-                      canReplay: ctrl.canReplay,
-                      onReplay: ctrl.replayLast,
-                      onPlay: ctrl.playCurrentOrQueued,
-                      onUnsupportedToken: ctrl.recordUnsupportedToken,
-                      onRetry: ctrl.initialize,
-                      stageHeight: stageHeight,
-                      showFullControlBar: true,
-                      playbackSpeed: ctrl.playbackSpeed,
-                      onSpeedChanged: ctrl.setPlaybackSpeed,
-                      interSignPauseMs: ctrl.interSignPauseMs,
-                      onInterSignPauseChanged: ctrl.setInterSignPauseMs,
-                      cameraViewMode: ctrl.cameraViewMode,
-                      onCameraViewChanged: ctrl.setCameraViewMode,
-                      activeTokenStatus: activeProvenance,
-                      queueTokens: ctrl.playbackTokens,
-                      skippedPunctuation: ctrl.skippedPunctuation,
-                      pendingReviewDrafts: ctrl.activePendingDrafts,
-                    ),
-                    SizedBox(height: palette.sectionSpacing),
-                    // Supporting breakdown cards below the centerpiece stage.
-                    _buildSequenceCardsSection(
-                      ctrl: ctrl,
-                      palette: palette,
-                      scale: scale,
-                    ),
-                    if (!cfg.simplifiedLayout) ...[
-                      SizedBox(height: palette.itemSpacing + 6),
-                      _buildGestureLibrarySection(
-                        library: ctrl.gestureLibrary,
-                        palette: palette,
-                        scale: scale,
-                      ),
-                      SizedBox(height: palette.itemSpacing + 6),
-                      _buildRecentTranslationsSection(
-                        ctrl: ctrl,
-                        palette: palette,
-                        scale: scale,
-                      ),
+                    if (useTwoColumn)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                inputSection,
+                                SizedBox(height: palette.sectionSpacing),
+                                sequenceSection,
+                                if (!cfg.simplifiedLayout) ...[
+                                  SizedBox(height: palette.itemSpacing + 6),
+                                  librarySection,
+                                  SizedBox(height: palette.itemSpacing + 6),
+                                  recentSection,
+                                ],
+                              ],
+                            ),
+                          ),
+                          SizedBox(width: palette.sectionSpacing),
+                          Expanded(flex: 7, child: stageSection),
+                        ],
+                      )
+                    else ...[
+                      inputSection,
+                      SizedBox(height: palette.sectionSpacing),
+                      stageSection,
+                      SizedBox(height: palette.sectionSpacing),
+                      sequenceSection,
+                      if (!cfg.simplifiedLayout) ...[
+                        SizedBox(height: palette.itemSpacing + 6),
+                        librarySection,
+                        SizedBox(height: palette.itemSpacing + 6),
+                        recentSection,
+                      ],
                     ],
                   ],
                 ),

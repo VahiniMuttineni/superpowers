@@ -321,28 +321,45 @@ void main() {
         expect(attempts, 2);
         expect(profileController.profile, AssistanceProfile.speech);
         expect(
-          find.byKey(const Key('shell_active_profile_banner')),
+          find.byKey(const Key('shell_top_nav_bar')),
           findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('shell_active_profile_banner')),
+          findsNothing,
         );
       },
     );
 
     testWidgets(
-      'returning user with saved profile opens dashboard directly without calling anonymous login',
+      'returning authenticated user with saved profile still sees landing page, keeps profile preselected, reuses session, and preserves preferences and phrases across reload',
       (tester) async {
         final store = _InMemoryStore();
         final profileController = AssistanceProfileController(store: store);
         await profileController.selectProfile(AssistanceProfile.hearing);
         final deps = AppDependencies.mock();
         await deps.preferencesService.load();
+        await deps.preferencesService.update(
+          deps.preferencesService.state.value.current.copyWith(
+            highContrast: true,
+          ),
+        );
         await deps.quickPhraseService.load();
+        await deps.quickPhraseService.add(
+          const QuickPhraseDraft(
+            label: 'Reload safe',
+            phraseText: 'Must remain saved after launch and reload.',
+            category: 'general',
+          ),
+        );
+        final savedPhraseCount = deps.quickPhraseService.phrases.value.length;
 
-        var calls = 0;
+        var loginCalls = 0;
         final authService = AnonymousAuthService(
           isMockMode: false,
           isAuthenticated: () => true,
           performLogin: () async {
-            calls++;
+            loginCalls++;
             return const AnonymousAuthResult.authenticated();
           },
         );
@@ -350,8 +367,10 @@ void main() {
         addTearDown(profileController.dispose);
         addTearDown(deps.dispose);
 
+        // First mount (simulating launch with already-saved profile + session).
         await tester.pumpWidget(
           SamanvayaApp(
+            key: const ValueKey<String>('launch-1'),
             dependencies: deps,
             profileController: profileController,
             anonymousAuthService: authService,
@@ -359,12 +378,73 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        expect(find.text('A world without barriers.'), findsWidgets);
         expect(
           find.byKey(const Key('shell_active_profile_banner')),
+          findsNothing,
+        );
+        expect(loginCalls, 0);
+
+        // Get Started opens profile selection with Hearing Assistance preselected.
+        await tester.ensureVisible(
+          find.byKey(const Key('landing_get_started_button')),
+        );
+        await tester.tap(find.byKey(const Key('landing_get_started_button')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Selected: Hearing Assistance'), findsOneWidget);
+        expect(find.text('Selected'), findsOneWidget);
+
+        // Continue reuses the existing authenticated session without creating a duplicate account.
+        final continueBtn = find.byKey(const Key('profile_continue_button'));
+        await tester.ensureVisible(continueBtn);
+        await tester.tap(continueBtn);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('shell_top_nav_bar')),
           findsOneWidget,
         );
-        expect(find.text('Hearing Assistance'), findsOneWidget);
-        expect(calls, 0);
+        expect(
+          find.byKey(const Key('shell_active_profile_banner')),
+          findsNothing,
+        );
+        expect(find.byTooltip('Live Captions'), findsOneWidget);
+        expect(loginCalls, 0);
+        expect(
+          deps.preferencesService.state.value.current.highContrast,
+          isTrue,
+        );
+        expect(deps.quickPhraseService.phrases.value.length, savedPhraseCount);
+
+        // Simulate browser reload with persisted profile and restored auth session.
+        final reloadedProfile = AssistanceProfileController(store: store);
+        await reloadedProfile.load();
+        addTearDown(reloadedProfile.dispose);
+
+        await tester.pumpWidget(
+          SamanvayaApp(
+            key: const ValueKey<String>('launch-2-reload'),
+            dependencies: deps,
+            profileController: reloadedProfile,
+            anonymousAuthService: authService,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Landing page must appear again on reload, with no data cleared.
+        expect(find.text('A world without barriers.'), findsWidgets);
+        expect(
+          find.byKey(const Key('shell_active_profile_banner')),
+          findsNothing,
+        );
+        expect(reloadedProfile.profile, AssistanceProfile.hearing);
+        expect(loginCalls, 0);
+        expect(
+          deps.preferencesService.state.value.current.highContrast,
+          isTrue,
+        );
+        expect(deps.quickPhraseService.phrases.value.length, savedPhraseCount);
       },
     );
   });

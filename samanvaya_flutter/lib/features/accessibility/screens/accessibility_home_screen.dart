@@ -68,6 +68,11 @@ class AccessibilityHomeScreen extends StatefulWidget {
     this.onQuickPhraseSelected,
     this.heroSubtitle,
     this.quickPhrasesSection,
+    this.showQuickPhrasesSection = true,
+    this.showVisualScheduleCard = true,
+    this.pageTitle = 'Accessibility',
+    this.heroEyebrow = 'ACCESSIBILITY HUB',
+    this.environmentalButtonLabel = 'Environmental & weather',
     this.allowDisablingAllAlertChannels = true,
   });
 
@@ -105,6 +110,22 @@ class AccessibilityHomeScreen extends StatefulWidget {
   /// Optional replacement widget for the quick-phrases section when backed by
   /// the shared `QuickPhraseService` and `SpeechCoordinator`.
   final Widget? quickPhrasesSection;
+
+  /// Controls whether the quick-phrases section is rendered (hidden in Visual
+  /// and Hearing Assistance profiles).
+  final bool showQuickPhrasesSection;
+
+  /// Controls whether the visual schedule card is rendered.
+  final bool showVisualScheduleCard;
+
+  /// AppBar title override for profile-specific Settings views.
+  final String pageTitle;
+
+  /// Eyebrow override inside the overview hero panel.
+  final String heroEyebrow;
+
+  /// Label override for the environmental/navigation shortcut button.
+  final String environmentalButtonLabel;
 
   /// Passed through to [AlertChannelWarningDialog.show].
   final bool allowDisablingAllAlertChannels;
@@ -273,7 +294,7 @@ class _AccessibilityHomeScreenState extends State<AccessibilityHomeScreen> {
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Accessibility')),
+      appBar: AppBar(title: Text(widget.pageTitle)),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -303,12 +324,14 @@ class _AccessibilityHomeScreenState extends State<AccessibilityHomeScreen> {
                           textTheme: textTheme,
                         ),
                       ],
-                      SizedBox(height: a11y.sectionSpacing),
-                      _buildVisualScheduleCard(
-                        a11y: a11y,
-                        colors: colors,
-                        textTheme: textTheme,
-                      ),
+                      if (widget.showVisualScheduleCard) ...<Widget>[
+                        SizedBox(height: a11y.sectionSpacing),
+                        _buildVisualScheduleCard(
+                          a11y: a11y,
+                          colors: colors,
+                          textTheme: textTheme,
+                        ),
+                      ],
                       SizedBox(height: a11y.sectionSpacing),
                       _buildSensorySection(a11y: a11y, textTheme: textTheme),
                       SizedBox(height: a11y.sectionSpacing),
@@ -316,14 +339,16 @@ class _AccessibilityHomeScreenState extends State<AccessibilityHomeScreen> {
                         a11y: a11y,
                         textTheme: textTheme,
                       ),
-                      SizedBox(height: a11y.sectionSpacing),
-                      widget.quickPhrasesSection ??
-                          _buildQuickPhrasesSection(
-                            a11y: a11y,
-                            colors: colors,
-                            textTheme: textTheme,
-                            isWide: isWide,
-                          ),
+                      if (widget.showQuickPhrasesSection) ...<Widget>[
+                        SizedBox(height: a11y.sectionSpacing),
+                        widget.quickPhrasesSection ??
+                            _buildQuickPhrasesSection(
+                              a11y: a11y,
+                              colors: colors,
+                              textTheme: textTheme,
+                              isWide: isWide,
+                            ),
+                      ],
                     ],
                   ),
                 ),
@@ -341,7 +366,7 @@ class _AccessibilityHomeScreenState extends State<AccessibilityHomeScreen> {
     required TextTheme textTheme,
   }) {
     return SamanvayaHeroPanel(
-      eyebrow: 'ACCESSIBILITY HUB',
+      eyebrow: widget.heroEyebrow,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -431,7 +456,7 @@ class _AccessibilityHomeScreenState extends State<AccessibilityHomeScreen> {
                     key: const Key('home_open_environmental_button'),
                     onPressed: widget.onOpenEnvironmental,
                     icon: const Icon(Icons.cloud_outlined),
-                    label: const Text('Environmental & weather'),
+                    label: Text(widget.environmentalButtonLabel),
                   ),
               ],
             ),

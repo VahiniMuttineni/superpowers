@@ -197,7 +197,9 @@ void main() {
           SpeechOutcome.skippedInactiveModule,
         );
 
-        await tester.tap(find.byKey(const Key('shell_open_sign_in_button')));
+        // /sign-in route opens secondary mock notice honestly via profile icon / route.
+        final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+        navigator.pushNamed(AppRoutes.signIn);
         await tester.pumpAndSettle();
         expect(find.text('Backend authentication disabled'), findsOneWidget);
         expect(find.textContaining('Simulate'), findsNothing);
@@ -205,8 +207,12 @@ void main() {
         await tester.tap(find.text('Back to Samanvaya'));
         await tester.pumpAndSettle();
         expect(
-          find.byKey(const Key('shell_open_sign_in_button')),
+          find.byKey(const Key('shell_profile_button')),
           findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('shell_open_sign_in_button')),
+          findsNothing,
         );
 
         // Unmounting SamanvayaApp disposes owned AppDependencies.

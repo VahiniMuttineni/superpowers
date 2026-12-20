@@ -14,13 +14,15 @@ void main() {
       expect(AppRoutes.signIn, '/sign-in');
       expect(AppRoutes.blindAssistance, '/blind-assistance');
       expect(AppRoutes.signCommunication, '/sign-communication');
+      expect(AppRoutes.liveCaptions, '/live-captions');
+      expect(AppRoutes.textToSign, '/text-to-sign');
       expect(AppRoutes.environmental, '/environmental');
       expect(AppRoutes.accessibility, '/accessibility');
       expect(AppRoutes.accessibilityPreferences, '/accessibility/preferences');
       expect(AppRoutes.quickPhrases, '/accessibility/aac');
       expect(AppRoutes.visualSchedules, '/accessibility/schedules');
-      expect(AppRoutes.all.length, 9);
-      expect(AppRoutes.all.toSet().length, 9);
+      expect(AppRoutes.all.length, 11);
+      expect(AppRoutes.all.toSet().length, 11);
     });
   });
 

@@ -24,6 +24,7 @@ import 'screens/landing_screen.dart';
 import 'screens/profile_selection_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'shared/widgets/samanvaya_editorial.dart';
+import 'shared/widgets/samanvaya_intro_overlay.dart';
 
 /// Application bootstrap mode used to select the correct Blind Assistance
 /// controller implementation without silently falling back to mocks on
@@ -107,6 +108,7 @@ class SamanvayaApp extends StatefulWidget {
     required this.dependencies,
     this.profileController,
     this.anonymousAuthService,
+    this.showIntro = true,
     this.ownsDependencies = false,
     this.initialTabIndex = 3,
     this.blindAssistanceControllerFactory,
@@ -124,6 +126,10 @@ class SamanvayaApp extends StatefulWidget {
   /// Optional coordinator establishing an individual anonymous Serverpod
   /// session on first-time onboarding completion without email or OTP.
   final AnonymousAuthService? anonymousAuthService;
+
+  /// Plays the animated SAMANVAYA brand intro on fresh launch/reload when
+  /// [profileController] is supplied.
+  final bool showIntro;
 
   /// When `true`, disposes [dependencies] (and owned profile controller) when
   /// this widget leaves the tree.
@@ -149,6 +155,8 @@ class SamanvayaApp extends StatefulWidget {
 
 class _SamanvayaAppState extends State<SamanvayaApp> {
   late _OnboardingStage _stage;
+  late bool _showIntro;
+  bool _openedFromSwitcher = false;
   bool _isAuthenticating = false;
   String? _authErrorMessage;
   AssistanceProfile? _pendingProfile;
@@ -156,10 +164,13 @@ class _SamanvayaAppState extends State<SamanvayaApp> {
   @override
   void initState() {
     super.initState();
-    final controller = widget.profileController;
-    _stage = (controller == null || controller.hasProfile)
+    // Separate startup navigation state from persistent auth/profile state:
+    // every fresh launch, reload, or visit to `/` starts on the landing page
+    // (preceded by the skippable brand intro) whenever onboarding is enabled.
+    _stage = widget.profileController == null
         ? _OnboardingStage.complete
         : _OnboardingStage.landing;
+    _showIntro = widget.profileController != null && widget.showIntro;
   }
 
   @override
@@ -173,6 +184,7 @@ class _SamanvayaAppState extends State<SamanvayaApp> {
 
   void _openProfileSwitcher() {
     setState(() {
+      _openedFromSwitcher = true;
       _authErrorMessage = null;
       _pendingProfile = null;
       _stage = _OnboardingStage.profileSelection;
@@ -181,14 +193,15 @@ class _SamanvayaAppState extends State<SamanvayaApp> {
 
   Future<void> _selectProfileAndEnter(AssistanceProfile profile) async {
     final controller = widget.profileController;
-    final isSwitchingExistingProfile = controller?.hasProfile ?? false;
 
-    // Switching accessibility profiles never creates a new server account and
-    // preserves all existing preferences, quick phrases, and session identity.
-    if (isSwitchingExistingProfile || widget.anonymousAuthService == null) {
+    // Switching accessibility profiles inside the dashboard never creates a
+    // new server account and preserves all existing preferences, quick phrases,
+    // and session identity.
+    if (_openedFromSwitcher || widget.anonymousAuthService == null) {
       await controller?.selectProfile(profile);
       if (mounted) {
         setState(() {
+          _openedFromSwitcher = false;
           _authErrorMessage = null;
           _pendingProfile = null;
           _stage = _OnboardingStage.complete;
@@ -207,6 +220,8 @@ class _SamanvayaAppState extends State<SamanvayaApp> {
       _pendingProfile = profile;
     });
 
+    // ensureSession() waits for background session restoration and reuses any
+    // existing valid anonymous or email account without creating duplicates.
     final result = await widget.anonymousAuthService!.ensureSession();
     if (!mounted) {
       return;
@@ -216,6 +231,7 @@ class _SamanvayaAppState extends State<SamanvayaApp> {
       await controller?.selectProfile(profile);
       if (mounted) {
         setState(() {
+          _openedFromSwitcher = false;
           _isAuthenticating = false;
           _authErrorMessage = null;
           _pendingProfile = null;
@@ -240,6 +256,7 @@ class _SamanvayaAppState extends State<SamanvayaApp> {
     await widget.profileController?.selectProfile(profile);
     if (mounted) {
       setState(() {
+        _openedFromSwitcher = false;
         _isAuthenticating = false;
         _authErrorMessage = null;
         _pendingProfile = null;
@@ -261,8 +278,27 @@ class _SamanvayaAppState extends State<SamanvayaApp> {
 
   Widget _buildSignCommunication(BuildContext context) {
     return _SignCommunicationHost(
+      key: const ValueKey<String>('workspace_sign_full'),
       dependencies: widget.dependencies,
       avatarServiceFactory: widget.signAvatarServiceFactory,
+      workspaceMode: SignWorkspaceMode.full,
+    );
+  }
+
+  Widget _buildLiveCaptions(BuildContext context) {
+    return _SignCommunicationHost(
+      key: const ValueKey<String>('workspace_live_captions'),
+      dependencies: widget.dependencies,
+      workspaceMode: SignWorkspaceMode.liveCaptionsOnly,
+    );
+  }
+
+  Widget _buildTextToSign(BuildContext context) {
+    return _SignCommunicationHost(
+      key: const ValueKey<String>('workspace_text_to_sign'),
+      dependencies: widget.dependencies,
+      avatarServiceFactory: widget.signAvatarServiceFactory,
+      workspaceMode: SignWorkspaceMode.textToSignOnly,
     );
   }
 
@@ -305,11 +341,38 @@ class _SamanvayaAppState extends State<SamanvayaApp> {
 
     Widget? onboardingHome;
     if (profileController != null && _stage != _OnboardingStage.complete) {
+      final landingScreen = SamanvayaLandingScreen(
+        onGetStarted: () => setState(() {
+          _showIntro = false;
+          _openedFromSwitcher = false;
+          _authErrorMessage = null;
+          _pendingProfile = null;
+          _stage = _OnboardingStage.profileSelection;
+        }),
+      );
+      final prefs = widget.dependencies.preferencesService.state.value.current;
+
       onboardingHome = switch (_stage) {
-        _OnboardingStage.landing => SamanvayaLandingScreen(
-          onGetStarted: () =>
-              setState(() => _stage = _OnboardingStage.profileSelection),
-        ),
+        _OnboardingStage.landing =>
+          _showIntro
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    ExcludeSemantics(
+                      child: ExcludeFocus(child: landingScreen),
+                    ),
+                    SamanvayaIntroOverlay(
+                      reduceMotion: prefs.reduceMotion,
+                      highContrast: prefs.highContrast,
+                      onComplete: () {
+                        if (mounted) {
+                          setState(() => _showIntro = false);
+                        }
+                      },
+                    ),
+                  ],
+                )
+              : landingScreen,
         _OnboardingStage.profileSelection => AssistanceProfileSelectionScreen(
           initialSelection: _pendingProfile ?? activeProfile,
           speechCoordinator: widget.dependencies.speechCoordinator,
@@ -321,8 +384,9 @@ class _SamanvayaAppState extends State<SamanvayaApp> {
           onContinueLocalOnly: _pendingProfile != null
               ? _continueLocalOnly
               : null,
-          onBack: activeProfile != null
+          onBack: _openedFromSwitcher
               ? () => setState(() {
+                  _openedFromSwitcher = false;
                   _authErrorMessage = null;
                   _pendingProfile = null;
                   _stage = _OnboardingStage.complete;
@@ -346,6 +410,8 @@ class _SamanvayaAppState extends State<SamanvayaApp> {
       onboardingHome: onboardingHome,
       blindAssistanceBuilder: _buildBlindAssistance,
       signCommunicationBuilder: _buildSignCommunication,
+      liveCaptionsBuilder: _buildLiveCaptions,
+      textToSignBuilder: _buildTextToSign,
       signInBuilder: _buildSignIn,
       quickPhrasesBuilder: _buildQuickPhrases,
     );
@@ -429,13 +495,16 @@ class _BlindAssistanceHostState extends State<_BlindAssistanceHost> {
 /// custom [avatarServiceFactory].
 class _SignCommunicationHost extends StatefulWidget {
   const _SignCommunicationHost({
+    super.key,
     required this.dependencies,
     this.avatarServiceFactory,
+    this.workspaceMode = SignWorkspaceMode.full,
   });
 
   final AppDependencies dependencies;
   final SignAvatarService Function(AppDependencies dependencies)?
   avatarServiceFactory;
+  final SignWorkspaceMode workspaceMode;
 
   @override
   State<_SignCommunicationHost> createState() => _SignCommunicationHostState();
@@ -448,7 +517,8 @@ class _SignCommunicationHostState extends State<_SignCommunicationHost> {
   void initState() {
     super.initState();
     final factory = widget.avatarServiceFactory;
-    if (factory != null) {
+    if (factory != null &&
+        widget.workspaceMode != SignWorkspaceMode.liveCaptionsOnly) {
       _customAvatarService = factory(widget.dependencies);
     }
   }
@@ -464,7 +534,10 @@ class _SignCommunicationHostState extends State<_SignCommunicationHost> {
 
   @override
   Widget build(BuildContext context) {
-    return SignCommunicationScreen(signAvatarService: _customAvatarService);
+    return SignCommunicationScreen(
+      workspaceMode: widget.workspaceMode,
+      signAvatarService: _customAvatarService,
+    );
   }
 }
 
