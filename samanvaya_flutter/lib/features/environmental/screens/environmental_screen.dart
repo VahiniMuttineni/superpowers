@@ -44,6 +44,7 @@ class EnvironmentalScreen extends StatefulWidget {
     this.navigationController,
     this.routingService,
     this.destinationSearchService,
+    this.visualNavigationOnly = false,
   });
 
   /// Optional external controller (primarily for tests or parent wiring).
@@ -70,6 +71,11 @@ class EnvironmentalScreen extends StatefulWidget {
 
   /// Optional destination search service override (used when [navigationController] is null).
   final DestinationSearchService? destinationSearchService;
+
+  /// When `true` (Hearing Assistance), focuses on GPS, interactive map,
+  /// walking/wheelchair routes, and visual turn-by-turn directions without
+  /// automatically activating spoken navigation guidance.
+  final bool visualNavigationOnly;
 
   @override
   State<EnvironmentalScreen> createState() => _EnvironmentalScreenState();
@@ -130,6 +136,7 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
           audioAlertsEnabled:
               deps?.preferencesService.state.value.current.audioAlertsEnabled ??
               true,
+          initialMuted: widget.visualNavigationOnly,
         );
       }
     }
@@ -304,7 +311,9 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Environmental'),
+        title: Text(
+          widget.visualNavigationOnly ? 'Visual Navigation' : 'Environmental',
+        ),
         actions: <Widget>[
           IconButton(
             tooltip: 'Refresh environmental data',
@@ -360,13 +369,15 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
                               color: colors.onSurfaceVariant,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Live weather integration powered by ${OpenMeteoWeatherService.attributionText}.',
-                            style: textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
+                          if (!widget.visualNavigationOnly) ...<Widget>[
+                            const SizedBox(height: 4),
+                            Text(
+                              'Live weather integration powered by ${OpenMeteoWeatherService.attributionText}.',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),
@@ -430,13 +441,25 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const SamanvayaEyebrow('GPS & ENVIRONMENTAL ACCESSIBILITY'),
+              SamanvayaEyebrow(
+                widget.visualNavigationOnly
+                    ? 'VISUAL GPS & NAVIGATION'
+                    : 'GPS & ENVIRONMENTAL ACCESSIBILITY',
+              ),
               const SizedBox(height: 6),
-              Text('Location & Weather', style: textTheme.headlineMedium),
+              Text(
+                widget.visualNavigationOnly
+                    ? 'Visual Navigation'
+                    : 'Location & Weather',
+                style: textTheme.headlineMedium,
+              ),
               const SizedBox(height: 4),
               Text(
-                'Foreground GPS status, Open-Meteo conditions, deterministic '
-                'advisories, and accessible voice readout.',
+                widget.visualNavigationOnly
+                    ? 'Foreground GPS, interactive map, walking and wheelchair '
+                          'routes, visual turn-by-turn directions, and vibration cues.'
+                    : 'Foreground GPS status, Open-Meteo conditions, deterministic '
+                          'advisories, and accessible voice readout.',
                 style: textTheme.bodyMedium?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
@@ -573,8 +596,9 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
               knownLocation: state.location,
             );
           },
+          visualNavigationOnly: widget.visualNavigationOnly,
         );
-        final weatherCard = report != null
+        final weatherCard = (!widget.visualNavigationOnly && report != null)
             ? WeatherSummaryCard(
                 report: report,
                 providerLabel: _controller.weatherProviderLabel,
@@ -590,7 +614,11 @@ class _EnvironmentalScreenState extends State<EnvironmentalScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            if (isWide)
+            if (widget.visualNavigationOnly) ...<Widget>[
+              locationCard,
+              SizedBox(height: a11y.itemSpacing),
+              guidancePanel,
+            ] else if (isWide)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[

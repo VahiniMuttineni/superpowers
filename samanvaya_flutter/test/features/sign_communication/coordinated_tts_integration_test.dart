@@ -9,6 +9,7 @@ import 'package:samanvaya/core/services/mock_speech_coordinator.dart';
 import 'package:samanvaya/core/services/preferences_service.dart';
 import 'package:samanvaya/core/services/speech_coordinator.dart';
 import 'package:samanvaya/features/sign_communication/sign_communication.dart';
+import 'package:samanvaya/features/sign_communication/widgets/live_captions_panel.dart';
 
 void main() {
   group('CoordinatedCommunicationTtsService (SpeechCoordinator)', () {
@@ -290,22 +291,38 @@ void main() {
           ],
         );
 
+        final avatar = MockSignAvatarService(
+          stepDurationOverride: Duration.zero,
+        );
+        addTearDown(avatar.dispose);
         await tester.pumpWidget(
           AppDependenciesScope(
             dependencies: deps,
             child: MaterialApp(
               home: SignCommunicationScreen(
-                initialMode: SignCommunicationMode.signToSpeech,
                 signRecognitionService: recognition,
+                signAvatarService: avatar,
               ),
             ),
           ),
         );
 
-        expect(find.text('ISL · Coordinated'), findsOneWidget);
+        // Clean header omits Sign-to-Speech and redundant pill; Typed Reply
+        // still routes through the shared SpeechCoordinator under explicit priority.
+        expect(find.text('Sign-to-Speech'), findsNothing);
+        expect(find.text('ISL · Coordinated'), findsNothing);
 
-        await tester.tap(find.text('Start Recognition'));
-        await tester.pumpAndSettle();
+        final replyField = find.descendant(
+          of: find.byType(LiveCaptionsPanel),
+          matching: find.byType(TextField),
+        );
+        await tester.ensureVisible(replyField);
+        await tester.enterText(replyField, 'Thank you');
+        await tester.pump();
+        await tester.ensureVisible(find.text('Speak Reply'));
+        await tester.tap(find.text('Speak Reply'));
+        await tester.pump();
+        await tester.pump();
 
         expect(coordinator.spokenRequests, isNotEmpty);
         expect(
@@ -318,7 +335,7 @@ void main() {
         );
         expect(coordinator.spokenRequests.first.locale, 'en-IN');
 
-        // Tap Stop Audio in Sign-to-Speech UI stops SignCommunication speech.
+        // Tap Stop Audio in Live Captions stops SignCommunication speech.
         await tester.ensureVisible(find.text('Stop Audio'));
         await tester.tap(find.text('Stop Audio'));
         await tester.pump();

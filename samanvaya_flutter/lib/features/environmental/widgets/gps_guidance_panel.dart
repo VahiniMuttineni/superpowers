@@ -30,6 +30,7 @@ class GpsGuidancePanel extends StatelessWidget {
     this.mapTileProvider,
     this.navigationController,
     this.onUseCurrentLocation,
+    this.visualNavigationOnly = false,
   });
 
   final EnvironmentalState state;
@@ -49,6 +50,10 @@ class GpsGuidancePanel extends StatelessWidget {
 
   /// Optional callback when the user taps **Use current location**.
   final Future<void> Function()? onUseCurrentLocation;
+
+  /// When `true` (Hearing Assistance), prioritizes visual turn-by-turn cues
+  /// and keeps spoken navigation guidance off by default.
+  final bool visualNavigationOnly;
 
   /// Builds a concise, screen-reader- and TTS-friendly summary using only
   /// live/current state values.
@@ -135,9 +140,18 @@ class GpsGuidancePanel extends StatelessWidget {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    const SamanvayaEyebrow('VOICE & MAP WORKSPACE'),
+                    SamanvayaEyebrow(
+                      visualNavigationOnly
+                          ? 'VISUAL MAP & ROUTING WORKSPACE'
+                          : 'VOICE & MAP WORKSPACE',
+                    ),
                     const SizedBox(height: 4),
-                    Text('Accessible guidance', style: textTheme.titleLarge),
+                    Text(
+                      visualNavigationOnly
+                          ? 'Visual directions'
+                          : 'Accessible guidance',
+                      style: textTheme.titleLarge,
+                    ),
                   ],
                 ),
                 SamanvayaStatusPill(
@@ -160,7 +174,10 @@ class GpsGuidancePanel extends StatelessWidget {
               ],
             ),
             SizedBox(height: a11y.itemSpacing),
-            _buildVoiceControls(a11y, colors, textTheme),
+            if (visualNavigationOnly)
+              _buildVisualNavigationNote(a11y, colors, textTheme)
+            else
+              _buildVoiceControls(a11y, colors, textTheme),
             if (navigationController != null) ...<Widget>[
               SizedBox(height: a11y.sectionSpacing),
               NavigationSearchPanel(
@@ -198,6 +215,70 @@ class GpsGuidancePanel extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildVisualNavigationNote(
+    AccessibilityThemeExtension a11y,
+    ColorScheme colors,
+    TextTheme textTheme,
+  ) {
+    return Container(
+      key: const Key('gps_visual_navigation_note'),
+      width: double.infinity,
+      padding: EdgeInsets.all(a11y.itemSpacing + 4),
+      decoration: BoxDecoration(
+        color: a11y.secondarySurface,
+        borderRadius: BorderRadius.circular(a11y.cardRadius - 2),
+        border: Border.all(
+          color: a11y.highContrast ? colors.onSurface : a11y.subtleBorder,
+          width: a11y.borderWidth,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              ExcludeSemantics(
+                child: Icon(
+                  Icons.visibility_outlined,
+                  size: 20,
+                  color: colors.onSurface,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Visual & vibration guidance',
+                  style: textTheme.titleSmall,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Automatic spoken turn announcements are muted in Hearing '
+            'Assistance. Your global audio preferences stay unchanged, and '
+            'visual turn-by-turn steps and vibration cues remain available.',
+            style: textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          if (onRefresh != null) ...<Widget>[
+            SizedBox(height: a11y.itemSpacing),
+            OutlinedButton.icon(
+              key: const Key('gps_refresh_button'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: Size(128, a11y.minTouchTarget),
+              ),
+              onPressed: onRefresh,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Refresh GPS'),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -304,17 +385,25 @@ class GpsGuidancePanel extends StatelessWidget {
     ColorScheme colors,
     TextTheme textTheme,
   ) {
-    final items = <(String, bool)>[
-      ('Foreground-only GPS (no history stored)', true),
-      ('Live weather & deterministic advisories', state.weather != null),
-      ('Explicit spoken status readout', hasSpeechCoordinator),
-      ('Interactive GPS map (Phase B1)', true),
-      (
-        'Route search & planning (Phases B2–B3)',
-        navigationController != null,
-      ),
-      ('Geometry-indexed maneuver triggers', false),
-    ];
+    final items = visualNavigationOnly
+        ? <(String, bool)>[
+            ('Foreground-only GPS (no history stored)', true),
+            ('Interactive GPS map', true),
+            ('Route search & planning', navigationController != null),
+            ('Visual turn-by-turn directions', navigationController != null),
+            ('Automatic voice muted by default', true),
+          ]
+        : <(String, bool)>[
+            ('Foreground-only GPS (no history stored)', true),
+            ('Live weather & deterministic advisories', state.weather != null),
+            ('Explicit spoken status readout', hasSpeechCoordinator),
+            ('Interactive GPS map (Phase B1)', true),
+            (
+              'Route search & planning (Phases B2–B3)',
+              navigationController != null,
+            ),
+            ('Geometry-indexed maneuver triggers', false),
+          ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

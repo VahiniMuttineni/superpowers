@@ -182,10 +182,15 @@ class _BlindAssistanceScreenState extends State<BlindAssistanceScreen>
                       isScanning: state.isScanning,
                       isDetectMode: isDetectMode,
                       enabled: canScan,
+                      showCameraPowerToggle: !state.isCameraSimulated,
+                      isCameraLive: _controller.isCameraLive,
                       onToggleScan: _controller.toggleContinuousScan,
                       onScanOnce: _controller.scanOnce,
                       onCaptureOcr: _controller.captureAndReadText,
                       onRepeatAlert: _controller.repeatLastAlert,
+                      onToggleCameraPower: _controller.isCameraLive
+                          ? _controller.pauseCamera
+                          : _controller.resumeCamera,
                     ),
                   ],
                 );
@@ -432,21 +437,22 @@ class _DarkBriefCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: t.heroSurface,
+        color: t.card,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: t.isDark ? t.border : const Color(0xFF3E332C),
+          color: t.border,
+          width: t.isDark ? 1.5 : 1,
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          EditorialEyebrow('Session brief', color: t.heroMutedText),
+          EditorialEyebrow('Session brief', color: t.eyebrowText),
           const SizedBox(height: 6),
           Text(
             isDetect ? 'Surroundings Monitor' : 'Text Reader (OCR)',
             style: textTheme.headlineSmall?.copyWith(
-              color: t.heroText,
+              color: t.primaryText,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.4,
             ),
@@ -456,10 +462,10 @@ class _DarkBriefCard extends StatelessWidget {
             isDetect
                 ? '$itemCount item(s) in latest scan · heuristic only'
                 : '$ocrLines line(s) recognized · ephemeral memory',
-            style: textTheme.bodySmall?.copyWith(color: t.heroMutedText),
+            style: textTheme.bodySmall?.copyWith(color: t.secondaryText),
           ),
           const SizedBox(height: 16),
-          Divider(height: 1, color: Colors.white.withValues(alpha: 0.14)),
+          Divider(height: 1, color: t.border),
           const SizedBox(height: 14),
           Wrap(
             spacing: 8,
@@ -515,14 +521,10 @@ class _HeroChannelChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(
-          color: active
-              ? Colors.white.withValues(alpha: 0.12)
-              : Colors.transparent,
+          color: active ? const Color(0xFFE4ECE5) : t.secondaryBackground,
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: active
-                ? Colors.white.withValues(alpha: 0.24)
-                : Colors.white.withValues(alpha: 0.14),
+            color: active ? const Color(0xFFD4DED4) : t.border,
           ),
         ),
         child: Row(
@@ -531,13 +533,13 @@ class _HeroChannelChip extends StatelessWidget {
             Icon(
               icon,
               size: 14,
-              color: active ? t.heroText : t.heroMutedText,
+              color: active ? const Color(0xFF224234) : t.secondaryText,
             ),
             const SizedBox(width: 6),
             Text(
               label,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: active ? t.heroText : t.heroMutedText,
+                color: active ? const Color(0xFF224234) : t.secondaryText,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -554,20 +556,26 @@ class _PrimaryControlsBar extends StatelessWidget {
     required this.isScanning,
     required this.isDetectMode,
     required this.enabled,
+    required this.showCameraPowerToggle,
+    required this.isCameraLive,
     required this.onToggleScan,
     required this.onScanOnce,
     required this.onCaptureOcr,
     required this.onRepeatAlert,
+    required this.onToggleCameraPower,
   });
 
   final bool isBusy;
   final bool isScanning;
   final bool isDetectMode;
   final bool enabled;
+  final bool showCameraPowerToggle;
+  final bool isCameraLive;
   final VoidCallback onToggleScan;
   final VoidCallback onScanOnce;
   final VoidCallback onCaptureOcr;
   final VoidCallback onRepeatAlert;
+  final VoidCallback onToggleCameraPower;
 
   @override
   Widget build(BuildContext context) {
@@ -630,6 +638,29 @@ class _PrimaryControlsBar extends StatelessWidget {
                 minimumSize: const Size(156, 48),
               ),
             ),
+            if (showCameraPowerToggle)
+              OutlinedButton.icon(
+                key: const Key('blind_camera_power_button'),
+                onPressed: isBusy ? null : onToggleCameraPower,
+                icon: Icon(
+                  isCameraLive
+                      ? Icons.videocam_off_outlined
+                      : Icons.videocam_outlined,
+                  size: 18,
+                ),
+                label: Text(
+                  isCameraLive ? 'Turn Off Camera' : 'Turn On Camera',
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: t.primaryText,
+                  backgroundColor: isCameraLive
+                      ? t.card
+                      : t.secondaryBackground,
+                  side: BorderSide(color: t.border),
+                  shape: const StadiumBorder(),
+                  minimumSize: const Size(168, 48),
+                ),
+              ),
           ],
         ),
       ],

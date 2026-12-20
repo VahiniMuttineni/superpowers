@@ -38,8 +38,12 @@ class NavigationController extends ChangeNotifier {
     this.advanceAnnouncementDistanceMeters = 100.0,
     this.immediateAnnouncementDistanceMeters = 25.0,
     bool audioAlertsEnabled = true,
+    bool initialMuted = false,
   }) : _clock = clock ?? (() => DateTime.now().toUtc()),
-       _state = NavigationState(audioAlertsEnabled: audioAlertsEnabled);
+       _state = NavigationState(
+         audioAlertsEnabled: audioAlertsEnabled,
+         isMuted: initialMuted,
+       );
 
   final LocationService _locationService;
   final DestinationSearchService _destinationSearchService;

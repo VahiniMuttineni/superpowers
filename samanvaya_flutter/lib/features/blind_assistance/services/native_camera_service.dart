@@ -49,7 +49,27 @@ class NativeCameraService implements CameraService, CameraPreviewProvider {
   bool _isStreaming = false;
   bool _isInitializing = false;
   bool _isCapturingSnapshot = false;
+  bool _isPaused = false;
+  bool _isScanActive = false;
   bool _isDisposed = false;
+
+  /// Whether periodic snapshot capture (web) is currently enabled.
+  bool get isScanActive => _isScanActive;
+
+  /// Enables or disables periodic snapshot capture on web without keeping
+  /// background `takePicture()` calls running while scanning is paused.
+  void setScanningActive(bool active) {
+    _isScanActive = active;
+    if (!active) {
+      _webCaptureTimer?.cancel();
+      _webCaptureTimer = null;
+    } else if (kIsWeb &&
+        !_isPaused &&
+        !_isDisposed &&
+        _status.value == CameraStatus.ready) {
+      _startWebSnapshotTimer();
+    }
+  }
 
   /// Exposes the active camera metadata (e.g., `sensorOrientation`).
   CameraDescription? get activeDescription => _activeDescription;
@@ -100,6 +120,7 @@ class NativeCameraService implements CameraService, CameraPreviewProvider {
   Future<void> initialize() async {
     if (_isDisposed || _isInitializing) return;
     _isInitializing = true;
+    _isPaused = false;
     _lastError = null;
     _status.value = CameraStatus.loading;
 
@@ -138,7 +159,9 @@ class NativeCameraService implements CameraService, CameraPreviewProvider {
       _status.value = CameraStatus.ready;
 
       if (kIsWeb) {
-        _startWebSnapshotTimer();
+        if (_isScanActive) {
+          _startWebSnapshotTimer();
+        }
       } else {
         await _startNativeImageStream(controller, selected);
       }
@@ -164,8 +187,15 @@ class NativeCameraService implements CameraService, CameraPreviewProvider {
 
   void _startWebSnapshotTimer() {
     _webCaptureTimer?.cancel();
+    if (!_isScanActive || _isPaused || _isDisposed) return;
     _webCaptureTimer = Timer.periodic(frameInterval, (_) async {
-      if (!_frames.hasListener || _isDisposed || _isCapturingSnapshot) return;
+      if (!_isScanActive ||
+          _isPaused ||
+          !_frames.hasListener ||
+          _isDisposed ||
+          _isCapturingSnapshot) {
+        return;
+      }
       if (_status.value != CameraStatus.ready) return;
       try {
         final frame = await captureSnapshot();
@@ -278,9 +308,16 @@ class NativeCameraService implements CameraService, CameraPreviewProvider {
     _isStreaming = false;
   }
 
-  /// Releases camera hardware cleanly when app moves to background.
+  /// Releases camera hardware cleanly when paused or moved to background.
+  ///
+  /// On web (`camera_web`), disposing the [CameraController] stops every
+  /// `MediaStreamTrack` so the browser recording indicator and hardware camera
+  /// LED turn off immediately.
   Future<void> pause() async {
+    _isPaused = true;
+    _isScanActive = false;
     _webCaptureTimer?.cancel();
+    _webCaptureTimer = null;
     await _stopStreamIfActive();
     final controller = _controller;
     _controller = null;

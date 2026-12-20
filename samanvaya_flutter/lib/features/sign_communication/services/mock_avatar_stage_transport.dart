@@ -87,6 +87,7 @@ class MockAvatarStageTransport implements AvatarStageTransport {
     switch (command.type) {
       case AvatarStageCommandType.avatarChunkStart:
       case AvatarStageCommandType.avatarChunk:
+      case AvatarStageCommandType.setPlaybackSpeed:
       case AvatarStageCommandType.setCameraView:
         break;
       case AvatarStageCommandType.init:

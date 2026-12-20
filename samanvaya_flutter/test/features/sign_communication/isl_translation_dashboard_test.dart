@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:samanvaya/features/sign_communication/sign_communication.dart';
+import 'package:samanvaya/features/sign_communication/widgets/text_to_sign_panel.dart';
 
 class _DashboardAssetBundle extends CachingAssetBundle {
   static final Map<String, String> _syntheticClips = {
@@ -140,7 +141,12 @@ void main() {
         expect(find.text('Recent Translations'), findsOneWidget);
 
         // Enter sentence and translate via prominent Translate to Sign CTA.
-        await tester.enterText(find.byType(TextField), 'Namaste help');
+        final signInput = find.descendant(
+          of: find.byType(TextToSignPanel),
+          matching: find.byType(TextField),
+        );
+        await tester.ensureVisible(signInput);
+        await tester.enterText(signInput, 'Namaste help');
         await tester.pump();
         await tester.ensureVisible(find.text('Translate to Sign'));
         await tester.tap(find.text('Translate to Sign'));
@@ -238,6 +244,7 @@ void main() {
                 assetPath: 'assets/sign_animations/words/HOME.json',
                 durationMs: 40,
                 triggers: ['home'],
+                isSignerValidated: true,
               ),
             ],
             isAnimationPackAvailable: true,

@@ -79,7 +79,7 @@ void main() {
       expect(find.text('Visual Schedule'), findsOneWidget);
     });
 
-    testWidgets('uses NavigationRail on desktop and updates theme live', (
+    testWidgets('uses top navigation bar on desktop and updates theme live', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(1024, 800);
@@ -92,7 +92,8 @@ void main() {
       await tester.pumpWidget(SamanvayaHomeShell(dependencies: deps));
       await tester.pumpAndSettle();
 
-      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.byKey(const Key('shell_top_nav_bar')), findsOneWidget);
+      expect(find.byType(NavigationRail), findsNothing);
       expect(find.byType(NavigationBar), findsNothing);
 
       // Mutate shared PreferencesService and verify live rebuild with zero errors
@@ -141,10 +142,9 @@ void main() {
       await tester.pumpAndSettle();
 
       // Switch to Environment tab and start an automatic environmental alert.
-      final navRail = find.byType(NavigationRail);
-      await tester.tap(
-        find.descendant(of: navRail, matching: find.text('Environment')),
-      );
+      final envTab = find.byTooltip('Environmental & Weather');
+      await tester.ensureVisible(envTab);
+      await tester.tap(envTab);
       await tester.pumpAndSettle();
 
       final envFuture = coordinator.speak(
@@ -157,9 +157,9 @@ void main() {
       expect(coordinator.state.value.isSpeaking, isTrue);
 
       // Switching away stops previous module speech immediately.
-      await tester.tap(
-        find.descendant(of: navRail, matching: find.text('Accessibility')),
-      );
+      final accTab = find.byTooltip('Accessibility Hub');
+      await tester.ensureVisible(accTab);
+      await tester.tap(accTab);
       await tester.pumpAndSettle();
       expect(await envFuture, SpeechOutcome.cancelled);
 

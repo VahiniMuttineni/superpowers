@@ -48,6 +48,36 @@ class _LiveStreamOnlyCamera implements CameraService {
   }
 }
 
+class _FakeHardwareCamera extends NativeCameraService {
+  int initCalls = 0;
+  int pauseCalls = 0;
+  final ValueNotifier<CameraStatus> _fakeStatus = ValueNotifier(
+    CameraStatus.uninitialized,
+  );
+
+  @override
+  ValueListenable<CameraStatus> get status => _fakeStatus;
+
+  @override
+  Future<void> initialize() async {
+    initCalls++;
+    _fakeStatus.value = CameraStatus.ready;
+  }
+
+  @override
+  Future<void> pause() async {
+    pauseCalls++;
+    setScanningActive(false);
+    _fakeStatus.value = CameraStatus.uninitialized;
+  }
+
+  @override
+  Future<void> dispose() async {
+    setScanningActive(false);
+    _fakeStatus.dispose();
+  }
+}
+
 class _LiveCountingDetector implements ObjectDetectionService {
   int analyzeCalls = 0;
 
@@ -376,6 +406,59 @@ void main() {
         expect(detector.analyzeCalls, 1);
         expect(controller.state.latestDetection!.items.first.label, 'Person');
         expect(controller.state.latestDetection!.isSimulated, isFalse);
+
+        controller.dispose();
+        await camera.dispose();
+      },
+    );
+
+    test(
+      'pausing live scan or camera releases hardware and stops snapshot polling until resumed',
+      () async {
+        final camera = _FakeHardwareCamera();
+        final controller = BlindAssistanceController(
+          cameraService: camera,
+          objectDetectionService: _LiveCountingDetector(),
+          ocrService: MockOcrService(),
+          announcementService: MockAnnouncementService(),
+          hapticFeedbackService: MockHapticFeedbackService(),
+          proximityAlertFeedbackService: MockProximityAlertFeedbackService(),
+        );
+
+        await controller.initialize();
+        expect(camera.initCalls, 1);
+        expect(camera.status.value, CameraStatus.ready);
+        expect(camera.isScanActive, isFalse);
+
+        // Start Live Scan enables scanning flag.
+        controller.toggleContinuousScan();
+        expect(controller.state.isScanning, isTrue);
+        expect(camera.isScanActive, isTrue);
+
+        // Pausing Live Scan disables polling AND releases the hardware camera.
+        controller.toggleContinuousScan();
+        await Future<void>.delayed(Duration.zero);
+        expect(controller.state.isScanning, isFalse);
+        expect(camera.isScanActive, isFalse);
+        expect(camera.pauseCalls, 1);
+        expect(camera.status.value, CameraStatus.uninitialized);
+        expect(controller.state.cameraStatus, CameraStatus.uninitialized);
+        expect(controller.isCameraLive, isFalse);
+
+        // Resuming Live Scan re-initializes the hardware camera cleanly.
+        controller.toggleContinuousScan();
+        await Future<void>.delayed(Duration.zero);
+        expect(camera.initCalls, 2);
+        expect(camera.status.value, CameraStatus.ready);
+        expect(controller.state.isScanning, isTrue);
+        expect(camera.isScanActive, isTrue);
+
+        // Explicit Turn Off Camera releases hardware again.
+        await controller.pauseCamera();
+        expect(camera.pauseCalls, 2);
+        expect(controller.state.isScanning, isFalse);
+        expect(camera.status.value, CameraStatus.uninitialized);
+        expect(controller.state.statusMessage, contains('hardware turned off'));
 
         controller.dispose();
         await camera.dispose();

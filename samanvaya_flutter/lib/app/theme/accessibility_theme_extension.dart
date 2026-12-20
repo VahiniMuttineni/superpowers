@@ -155,20 +155,20 @@ class AccessibilityThemeExtension
       onHeroMuted = SamanvayaColors.darkMuted;
       secondarySurface = SamanvayaColors.darkSurface;
       subtleBorder = SamanvayaColors.darkBorder;
-      accent = SamanvayaColors.bronze;
-      accentSoft = const Color(0xFF382C22);
+      accent = SamanvayaColors.darkSage;
+      accentSoft = SamanvayaColors.darkSageSoft;
       success = SamanvayaColors.darkSage;
       successSoft = SamanvayaColors.darkSageSoft;
     } else if (sensoryFriendlyMode) {
-      heroSurface = const Color(0xFF3A342E);
+      heroSurface = const Color(0xFF2F4C3F);
       onHeroSurface = SamanvayaColors.heroInk;
       onHeroMuted = SamanvayaColors.heroMuted;
       secondarySurface = SamanvayaColors.sensoryCream;
       subtleBorder = SamanvayaColors.sensoryBorder;
-      accent = const Color(0xFFA6866A);
-      accentSoft = const Color(0xFFEDE4D9);
-      success = const Color(0xFF5D7363);
-      successSoft = const Color(0xFFE7EDE6);
+      accent = SamanvayaColors.sage;
+      accentSoft = SamanvayaColors.sensoryCream;
+      success = const Color(0xFF4A6E56);
+      successSoft = const Color(0xFFE4ECE5);
     } else {
       heroSurface = SamanvayaColors.heroDark;
       onHeroSurface = SamanvayaColors.heroInk;

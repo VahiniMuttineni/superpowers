@@ -14,13 +14,15 @@ void main() {
       expect(AppRoutes.signIn, '/sign-in');
       expect(AppRoutes.blindAssistance, '/blind-assistance');
       expect(AppRoutes.signCommunication, '/sign-communication');
+      expect(AppRoutes.liveCaptions, '/live-captions');
+      expect(AppRoutes.textToSign, '/text-to-sign');
       expect(AppRoutes.environmental, '/environmental');
       expect(AppRoutes.accessibility, '/accessibility');
       expect(AppRoutes.accessibilityPreferences, '/accessibility/preferences');
       expect(AppRoutes.quickPhrases, '/accessibility/aac');
       expect(AppRoutes.visualSchedules, '/accessibility/schedules');
-      expect(AppRoutes.all.length, 9);
-      expect(AppRoutes.all.toSet().length, 9);
+      expect(AppRoutes.all.length, 11);
+      expect(AppRoutes.all.toSet().length, 11);
     });
   });
 
@@ -122,7 +124,7 @@ void main() {
       expect(a11y.subtleBorder, SamanvayaColors.border);
       expect(a11y.accent, SamanvayaColors.bronze);
       expect(a11y.success, SamanvayaColors.sage);
-      expect(a11y.heroSurface, SamanvayaColors.espresso);
+      expect(a11y.heroSurface, SamanvayaColors.heroDark);
     });
 
     test('builds sensory-friendly and reduce-motion themes', () {

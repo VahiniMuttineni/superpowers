@@ -57,6 +57,7 @@ class WebViewAvatarRendererAdapter implements SignAvatarRendererAdapter {
   bool _isDisposed = false;
   bool _highContrast = false;
   bool _reduceMotion = false;
+  double _playbackSpeed = 1.0;
 
   @override
   bool get isReady => _isReady && !_isDisposed;
@@ -148,6 +149,7 @@ class WebViewAvatarRendererAdapter implements SignAvatarRendererAdapter {
             'defaultPose': defaultPose.toJson(),
             'highContrast': _highContrast,
             'reduceMotion': _reduceMotion,
+            'playbackSpeed': _playbackSpeed,
           }),
         );
       } else if (avatarBytes!.length > inlineBase64ThresholdBytes) {
@@ -159,6 +161,7 @@ class WebViewAvatarRendererAdapter implements SignAvatarRendererAdapter {
               'defaultPose': defaultPose.toJson(),
               'highContrast': _highContrast,
               'reduceMotion': _reduceMotion,
+              'playbackSpeed': _playbackSpeed,
             }),
           );
         }
@@ -169,6 +172,7 @@ class WebViewAvatarRendererAdapter implements SignAvatarRendererAdapter {
             'defaultPose': defaultPose.toJson(),
             'highContrast': _highContrast,
             'reduceMotion': _reduceMotion,
+            'playbackSpeed': _playbackSpeed,
           }),
         );
       }
@@ -217,8 +221,11 @@ class WebViewAvatarRendererAdapter implements SignAvatarRendererAdapter {
     );
 
     try {
+      final adjustedDurationMs = (clip.durationMs / _playbackSpeed)
+          .round()
+          .clamp(100, 30000);
       await completer.future.timeout(
-        commandTimeout + Duration(milliseconds: clip.durationMs),
+        commandTimeout + Duration(milliseconds: adjustedDurationMs),
       );
     } on TimeoutException {
       if (!completer.isCompleted) {
@@ -351,6 +358,19 @@ class WebViewAvatarRendererAdapter implements SignAvatarRendererAdapter {
       await _transport.sendCommand(
         AvatarStageCommand(AvatarStageCommandType.setReduceMotion, {
           'enabled': enabled,
+        }),
+      );
+    }
+  }
+
+  @override
+  Future<void> setPlaybackSpeed(double speed) async {
+    final clamped = speed.clamp(0.25, 2.0).toDouble();
+    _playbackSpeed = clamped;
+    if (_isReady && !_isDisposed) {
+      await _transport.sendCommand(
+        AvatarStageCommand(AvatarStageCommandType.setPlaybackSpeed, {
+          'speed': clamped,
         }),
       );
     }

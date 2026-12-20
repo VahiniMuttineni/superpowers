@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:serverpod_auth_idp_server/core.dart';
+import 'package:serverpod_auth_idp_server/providers/anonymous.dart';
 import 'package:serverpod_auth_idp_server/providers/email.dart';
 import 'package:serverpod_cloud_storage/serverpod_cloud_storage.dart';
 
@@ -31,6 +32,17 @@ void run(List<String> args) async {
       // `EmailIdpConfigFromPasswords`.
       ServerpodCloudEmailIdpConfig(
         appDisplayName: 'samanvaya',
+      ),
+      // Configure the anonymous identity provider for OTP-free onboarding.
+      // Issues real per-user JWT sessions backed by AuthUser/UserProfile while
+      // enforcing a tighter per-IP database rate limit (20/hour vs. 100/hour
+      // default). Production deployments should also add an abuse-prevention
+      // check via `onBeforeAnonymousAccountCreated`.
+      const AnonymousIdpConfig(
+        perIpAddressRateLimit: RateLimit(
+          maxAttempts: 20,
+          timeframe: Duration(hours: 1),
+        ),
       ),
     ],
   );

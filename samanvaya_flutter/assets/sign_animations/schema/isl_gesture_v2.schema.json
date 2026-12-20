@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://samanvaya.local/schemas/isl_gesture_v2.schema.json",
+  "title": "SAMANVAYA ISL Gesture Asset (v2)",
+  "description": "Licensed, signer-trackable, timed quaternion gesture format compatible with samanvaya_office_man_cc0.glb (37 canonical signing bones).",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "gestureId",
+    "gloss",
+    "category",
+    "triggers",
+    "isWordTranslation",
+    "rig",
+    "timing",
+    "keyframes",
+    "provenance",
+    "signerValidation",
+    "runtimeClip"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "samanvaya.isl_gesture.v2"
+    },
+    "gestureId": {
+      "type": "string",
+      "pattern": "^[a-z0-9_.]+$"
+    },
+    "gloss": {
+      "type": "string",
+      "minLength": 1
+    },
+    "category": {
+      "enum": [
+        "alphabet",
+        "numbers",
+        "greetings",
+        "people",
+        "everyday",
+        "food_and_drink",
+        "health_medical",
+        "travel_directions",
+        "education",
+        "emergency",
+        "common_phrases"
+      ]
+    },
+    "triggers": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "isWordTranslation": {
+      "type": "boolean"
+    },
+    "rig": {
+      "type": "object",
+      "required": [
+        "modelAssetPath",
+        "sha256",
+        "boneConvention",
+        "requiredBones",
+        "resolvedAliases"
+      ],
+      "properties": {
+        "modelAssetPath": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "boneConvention": { "const": "mixamorig_canonical" },
+        "requiredBones": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "resolvedAliases": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "timing": {
+      "type": "object",
+      "required": [
+        "totalDurationMs",
+        "transitionInMs",
+        "transitionOutMs",
+        "startPoseId",
+        "endPoseId"
+      ],
+      "properties": {
+        "totalDurationMs": { "type": "integer", "minimum": 100 },
+        "transitionInMs": { "type": "integer", "minimum": 0 },
+        "transitionOutMs": { "type": "integer", "minimum": 0 },
+        "startPoseId": { "type": "string" },
+        "endPoseId": { "type": "string" }
+      }
+    },
+    "keyframes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["timeMs", "easing", "bones"],
+        "properties": {
+          "timeMs": { "type": "integer", "minimum": 0 },
+          "label": { "type": "string" },
+          "easing": { "enum": ["smoothstep", "linear"] },
+          "bones": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "rotationQuat": {
+                  "type": "array",
+                  "prefixItems": [
+                    { "type": "number" },
+                    { "type": "number" },
+                    { "type": "number" },
+                    { "type": "number" }
+                  ],
+                  "minItems": 4,
+                  "maxItems": 4
+                },
+                "rotationEulerXyz": {
+                  "type": "array",
+                  "prefixItems": [
+                    { "type": "number" },
+                    { "type": "number" },
+                    { "type": "number" }
+                  ],
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "nonManualMarkers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["timeMs", "feature", "value"],
+        "properties": {
+          "timeMs": { "type": "integer", "minimum": 0 },
+          "feature": {
+            "enum": ["head_nod", "head_tilt", "eyebrows", "gaze", "mouthing", "shoulder_shift"]
+          },
+          "value": { "type": "string" },
+          "intensity": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "sourceType",
+        "license",
+        "creator",
+        "attribution",
+        "consentConfirmed"
+      ],
+      "properties": {
+        "sourceType": {
+          "enum": [
+            "original_signer_video",
+            "original_blender_authoring",
+            "licensed_mocap",
+            "pipeline_test_fixture"
+          ]
+        },
+        "license": { "type": "string", "minLength": 1 },
+        "creator": { "type": "string", "minLength": 1 },
+        "attribution": { "type": "string", "minLength": 1 },
+        "consentConfirmed": { "type": "boolean" },
+        "referenceAssetSha256": { "type": ["string", "null"] },
+        "sourceUrl": { "type": ["string", "null"] }
+      }
+    },
+    "signerValidation": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": {
+          "enum": [
+            "unvalidated",
+            "awaiting_signer_reference",
+            "pending_review",
+            "signer_validated",
+            "rejected"
+          ]
+        },
+        "reviewerName": { "type": ["string", "null"] },
+        "reviewerRole": { "type": ["string", "null"] },
+        "validatedAt": { "type": ["string", "null"] },
+        "dialectNotes": { "type": ["string", "null"] },
+        "evidenceNotes": { "type": ["string", "null"] }
+      }
+    },
+    "runtimeClip": {
+      "type": "object",
+      "required": ["id", "category", "durationMs", "isWordTranslation", "stages"],
+      "properties": {
+        "id": { "type": "string" },
+        "category": { "type": "string" },
+        "durationMs": { "type": "integer", "minimum": 1 },
+        "isWordTranslation": { "type": "boolean" },
+        "stageDurationsMs": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1 }
+        },
+        "stages": {
+          "type": "array",
+          "minItems": 1
+        }
+      }
+    }
+  }
+}

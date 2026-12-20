@@ -15,26 +15,30 @@ class BundledIslWordEntry {
     required this.assetPath,
     required this.durationMs,
     required this.triggers,
+    this.isSignerValidated = false,
   });
 
   final String gloss;
   final String assetPath;
   final int durationMs;
   final List<String> triggers;
+  final bool isSignerValidated;
 }
 
-/// Metadata entry for a verified A–Z ISL fingerspelling fallback animation.
+/// Metadata entry for an A–Z ISL fingerspelling fallback animation.
 @immutable
 class BundledIslAlphabetEntry {
   const BundledIslAlphabetEntry({
     required this.letter,
     required this.assetPath,
     required this.durationMs,
+    this.isSignerValidated = false,
   });
 
   final String letter;
   final String assetPath;
   final int durationMs;
+  final bool isSignerValidated;
 }
 
 /// Explicit character-by-character fingerspelling fallback for an unsupported
@@ -80,6 +84,7 @@ class BundledTextToSignService implements TextToSignService {
     bool? isAnimationPackAvailable,
     String? availabilityMessage,
     this.unsupportedFallbackDurationMs = 1200,
+    this.requireSignerValidationForSupport = true,
   }) : _wordEntries = List.unmodifiable(wordEntries ?? const []),
        _alphabetEntries = List.unmodifiable(alphabetEntries ?? const []),
        isAnimationPackAvailable =
@@ -178,6 +183,7 @@ class BundledTextToSignService implements TextToSignService {
                 .where((t) => t.isNotEmpty)
                 .toList()
           : <String>[gloss.toLowerCase()];
+      final isSignerValidated = item['signerValidated'] as bool? ?? false;
       if (gloss.isNotEmpty && assetPath.isNotEmpty) {
         words.add(
           BundledIslWordEntry(
@@ -185,6 +191,7 @@ class BundledTextToSignService implements TextToSignService {
             assetPath: assetPath,
             durationMs: durationMs > 0 ? durationMs : 1500,
             triggers: triggers,
+            isSignerValidated: isSignerValidated,
           ),
         );
       }
@@ -203,12 +210,14 @@ class BundledTextToSignService implements TextToSignService {
         final letter = (item['letter'] as String?)?.trim().toUpperCase() ?? '';
         final assetPath = (item['assetPath'] as String?)?.trim() ?? '';
         final durationMs = (item['durationMs'] as num?)?.toInt() ?? 900;
+        final isSignerValidated = item['signerValidated'] as bool? ?? false;
         if (letter.length == 1 && assetPath.isNotEmpty) {
           alphabets.add(
             BundledIslAlphabetEntry(
               letter: letter,
               assetPath: assetPath,
               durationMs: durationMs > 0 ? durationMs : 900,
+              isSignerValidated: isSignerValidated,
             ),
           );
         }
@@ -302,6 +311,11 @@ class BundledTextToSignService implements TextToSignService {
   final String? availabilityMessage;
   final int unsupportedFallbackDurationMs;
 
+  /// When `true` (default), entries with `isSignerValidated == false` stay
+  /// strictly gated as `isSupported: false` during production conversion so
+  /// unvalidated drafts can never masquerade as supported ISL translations.
+  final bool requireSignerValidationForSupport;
+
   late final Map<String, BundledIslWordEntry> _wordByTrigger;
   late final Map<String, BundledIslAlphabetEntry> _alphabetByLetter;
   late final List<String> _supportedVocabulary;
@@ -309,6 +323,13 @@ class BundledTextToSignService implements TextToSignService {
 
   @override
   List<String> get supportedVocabulary => _supportedVocabulary;
+
+  /// Immutable word entries with explicit signer-validation flags so callers
+  /// never conflate loadable asset metadata with verified ISL accuracy.
+  List<BundledIslWordEntry> get wordEntries => _wordEntries;
+
+  /// Immutable alphabet entries for optional A–Z fingerspelling fallback.
+  List<BundledIslAlphabetEntry> get alphabetEntries => _alphabetEntries;
 
   /// Verified A–Z ISL fingerspelling fallback letters.
   ///
@@ -339,14 +360,20 @@ class BundledTextToSignService implements TextToSignService {
             '${normalizedWords[index]} ${normalizedWords[index + 1]}';
         final bigramEntry = _wordByTrigger[bigram];
         if (bigramEntry != null) {
+          final isApproved =
+              !requireSignerValidationForSupport ||
+              bigramEntry.isSignerValidated;
           tokens.add(
             SignToken(
               gloss: bigramEntry.gloss,
-              assetPath: bigramEntry.assetPath,
+              assetPath: isApproved ? bigramEntry.assetPath : null,
               durationMs: bigramEntry.durationMs,
-              isSupported: true,
+              isSupported: isApproved,
             ),
           );
+          if (!isApproved) {
+            unsupportedWords.add(bigram);
+          }
           index += 2;
           continue;
         }
@@ -355,14 +382,19 @@ class BundledTextToSignService implements TextToSignService {
       final word = normalizedWords[index];
       final entry = isEnglishLocale ? _wordByTrigger[word] : null;
       if (entry != null) {
+        final isApproved =
+            !requireSignerValidationForSupport || entry.isSignerValidated;
         tokens.add(
           SignToken(
             gloss: entry.gloss,
-            assetPath: entry.assetPath,
+            assetPath: isApproved ? entry.assetPath : null,
             durationMs: entry.durationMs,
-            isSupported: true,
+            isSupported: isApproved,
           ),
         );
+        if (!isApproved) {
+          unsupportedWords.add(word);
+        }
       } else {
         tokens.add(
           SignToken(
@@ -434,6 +466,22 @@ class BundledTextToSignService implements TextToSignService {
       tokens: letterTokens,
       unsupportedCharacters: unsupportedChars,
     );
+  }
+
+  /// Extracts unique non-whitespace punctuation symbols stripped during
+  /// tokenization (e.g., `"shall we be friends ?"` -> `['?']`) so callers can
+  /// report ignored characters without crashing or polluting sign queues.
+  static List<String> extractSkippedPunctuation(String text) {
+    final seen = <String>{};
+    final out = <String>[];
+    final punctPattern = RegExp(r'[^\p{L}\p{N}\s]', unicode: true);
+    for (final match in punctPattern.allMatches(text)) {
+      final symbol = match.group(0);
+      if (symbol != null && seen.add(symbol)) {
+        out.add(symbol);
+      }
+    }
+    return List.unmodifiable(out);
   }
 
   List<String> _tokenizeWords(String text) {

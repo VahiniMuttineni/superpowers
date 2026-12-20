@@ -1,56 +1,48 @@
-import 'dart:async';
-
 // Serverpod's Flutter packages still build on package:flutter/material.dart.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../models/feature_view_status.dart';
+import '../models/isl_gesture_definition.dart';
 import '../models/sign_avatar_playback_state.dart';
 import '../models/sign_token.dart';
 import '../providers/text_to_sign_controller.dart';
-import '../services/keyframed_sign_avatar_service.dart';
+import '../services/isl_gesture_library.dart';
 import '../theme/sign_editorial_theme.dart';
 import 'communication_status_banner.dart';
 import 'editorial_ui_primitives.dart';
 import 'sign_avatar_view_contract.dart';
 
-/// Text-to-ISL translation dashboard pairing the prominent 3D sign avatar
-/// stage with structured input, word-by-sign cards, and session history.
+/// Full-screen vertical 3D ISL Animation Studio pairing a prominent top text
+/// input card with a large, full-body realistic CC0 humanoid avatar stage and
+/// live playback controls directly underneath.
 class TextToSignPanel extends StatefulWidget {
-  const TextToSignPanel({super.key, required this.controller});
+  const TextToSignPanel({
+    super.key,
+    required this.controller,
+    this.embedded = false,
+    this.twoColumnStudio = false,
+  });
 
   final TextToSignController controller;
+  final bool embedded;
+
+  /// When `true` (dedicated Text-to-Sign page), uses a spacious two-column
+  /// desktop layout with input/drafts/translation on the left and the large
+  /// realistic 3D avatar stage on the right.
+  final bool twoColumnStudio;
 
   @override
   State<TextToSignPanel> createState() => _TextToSignPanelState();
 }
 
 class _TextToSignPanelState extends State<TextToSignPanel> {
-  static const List<String> _samplePhrases = [
-    'Namaste',
-    'Thank you help',
-    'Water please',
-    'Doctor pain',
-    'Hello appointment',
-  ];
-
   late final TextEditingController _textController;
 
   @override
   void initState() {
     super.initState();
     _textController = TextEditingController(text: widget.controller.inputText);
-    final service = widget.controller.avatarService;
-    if (service is KeyframedSignAvatarService &&
-        !service.isRendererReady &&
-        service.playbackState.value.status == SignAvatarPlaybackStatus.idle) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || service.isRendererReady) {
-          return;
-        }
-        unawaited(widget.controller.initialize());
-      });
-    }
   }
 
   @override
@@ -115,56 +107,102 @@ class _TextToSignPanelState extends State<TextToSignPanel> {
           config: cfg,
           brightness: Theme.of(context).brightness,
         );
-
-        final avatarSection = SignAvatarViewContract(
-          avatarService: ctrl.avatarService,
-          reduceMotion: cfg.reduceMotion,
-          highContrast: cfg.highContrast,
-          sensoryFriendlyMode: cfg.sensoryFriendlyMode,
-          textScale: scale,
-          sourceText: ctrl.lastResult?.sourceText,
-          fingerspellingActive: ctrl.usedFingerspellingFallback,
-          canReplay: ctrl.canReplay,
-          onReplay: ctrl.replayLast,
-          onUnsupportedToken: ctrl.recordUnsupportedToken,
-          onRetry: ctrl.initialize,
-        );
-
-        final briefSection = cfg.simplifiedLayout
+        final resolutions = ctrl.tokenResolutions;
+        final activeToken = ctrl.playbackState.activeToken;
+        final activeResolution = activeToken == null
             ? null
-            : _buildSequenceBrief(ctrl: ctrl, palette: palette, scale: scale);
+            : resolutions.cast<SignTokenResolution?>().firstWhere(
+                    (r) => r!.token == activeToken,
+                    orElse: () => null,
+                  ) ??
+                  IslGestureLibrary.resolveToken(
+                    activeToken,
+                    isMockMode: ctrl.isMockMode,
+                    usesFingerspellingFallback:
+                        ctrl.usedFingerspellingFallback &&
+                        !activeToken.isSupported,
+                    isClipPackExcluded: ctrl.isClipPackUnavailable,
+                  );
+        final activeProvenance = activeResolution?.summaryStatus;
 
-        final composerSection = _buildComposerSection(
-          ctrl: ctrl,
-          palette: palette,
-          scale: scale,
-        );
-
-        final sequenceSection = _buildSequenceCardsSection(
-          ctrl: ctrl,
-          palette: palette,
-          scale: scale,
-        );
-
-        final recentSection = cfg.simplifiedLayout
-            ? null
-            : _buildRecentTranslationsSection(
-                ctrl: ctrl,
-                palette: palette,
-                scale: scale,
-              );
+        final showTopBanner =
+            ctrl.statusInfo.message != null &&
+            ctrl.statusInfo.message!.isNotEmpty &&
+            !(ctrl.isClipPackUnavailable &&
+                ctrl.statusInfo.status == SignFeatureStatus.unavailable &&
+                ctrl.avatarService.playbackState.value.status !=
+                    SignAvatarPlaybackStatus.error);
 
         return LayoutBuilder(
           builder: (context, constraints) {
-            final isWide = constraints.maxWidth >= 900;
-            return SingleChildScrollView(
-              padding: EdgeInsets.all(palette.pagePadding),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1180),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
+            final useTwoColumn =
+                widget.twoColumnStudio && constraints.maxWidth >= 980;
+            final stageHeight = useTwoColumn
+                ? 540.0
+                : (widget.embedded
+                      ? (constraints.maxWidth >= 600 ? 460.0 : 390.0)
+                      : (constraints.maxWidth >= 960
+                            ? 500.0
+                            : constraints.maxWidth >= 640
+                            ? 440.0
+                            : 380.0));
+
+            final inputSection = _buildInputSection(
+              ctrl: ctrl,
+              palette: palette,
+              scale: scale,
+            );
+            final stageSection = SignAvatarViewContract(
+              avatarService: ctrl.avatarService,
+              reduceMotion: cfg.reduceMotion,
+              highContrast: cfg.highContrast,
+              sensoryFriendlyMode: cfg.sensoryFriendlyMode,
+              textScale: scale,
+              sourceText: ctrl.lastResult?.sourceText,
+              fingerspellingActive: ctrl.usedFingerspellingFallback,
+              canReplay: ctrl.canReplay,
+              onReplay: ctrl.replayLast,
+              onPlay: ctrl.playCurrentOrQueued,
+              onUnsupportedToken: ctrl.recordUnsupportedToken,
+              onRetry: ctrl.initialize,
+              stageHeight: stageHeight,
+              showFullControlBar: true,
+              playbackSpeed: ctrl.playbackSpeed,
+              onSpeedChanged: ctrl.setPlaybackSpeed,
+              interSignPauseMs: ctrl.interSignPauseMs,
+              onInterSignPauseChanged: ctrl.setInterSignPauseMs,
+              cameraViewMode: ctrl.cameraViewMode,
+              onCameraViewChanged: ctrl.setCameraViewMode,
+              activeTokenStatus: activeProvenance,
+              queueTokens: ctrl.playbackTokens,
+              skippedPunctuation: ctrl.skippedPunctuation,
+              pendingReviewDrafts: ctrl.activePendingDrafts,
+            );
+            final sequenceSection = _buildSequenceCardsSection(
+              ctrl: ctrl,
+              palette: palette,
+              scale: scale,
+            );
+            final librarySection = _buildGestureLibrarySection(
+              library: ctrl.gestureLibrary,
+              palette: palette,
+              scale: scale,
+            );
+            final recentSection = _buildRecentTranslationsSection(
+              ctrl: ctrl,
+              palette: palette,
+              scale: scale,
+            );
+
+            final content = Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: useTwoColumn ? 1380 : 1220,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (showTopBanner) ...[
                       CommunicationStatusBanner(
                         stateInfo: ctrl.statusInfo,
                         highContrast: cfg.highContrast,
@@ -172,63 +210,56 @@ class _TextToSignPanelState extends State<TextToSignPanel> {
                         textScale: scale,
                         onRetry: ctrl.initialize,
                       ),
-                      if (ctrl.statusInfo.message != null &&
-                          ctrl.statusInfo.message!.isNotEmpty)
-                        SizedBox(height: palette.itemSpacing),
-                      if (isWide)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              flex: 6,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  avatarSection,
-                                  if (briefSection != null) ...[
-                                    SizedBox(height: palette.itemSpacing + 4),
-                                    briefSection,
-                                  ],
+                      SizedBox(height: palette.itemSpacing),
+                    ],
+                    if (useTwoColumn)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                inputSection,
+                                SizedBox(height: palette.sectionSpacing),
+                                sequenceSection,
+                                if (!cfg.simplifiedLayout) ...[
+                                  SizedBox(height: palette.itemSpacing + 6),
+                                  librarySection,
+                                  SizedBox(height: palette.itemSpacing + 6),
+                                  recentSection,
                                 ],
-                              ),
+                              ],
                             ),
-                            SizedBox(width: palette.sectionSpacing),
-                            Expanded(
-                              flex: 5,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  composerSection,
-                                  SizedBox(height: palette.itemSpacing + 4),
-                                  sequenceSection,
-                                  if (recentSection != null) ...[
-                                    SizedBox(height: palette.itemSpacing + 4),
-                                    recentSection,
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ],
-                        )
-                      else ...[
-                        composerSection,
-                        SizedBox(height: palette.itemSpacing + 4),
-                        avatarSection,
-                        SizedBox(height: palette.itemSpacing + 4),
-                        sequenceSection,
-                        if (recentSection != null) ...[
-                          SizedBox(height: palette.itemSpacing + 4),
-                          recentSection,
+                          ),
+                          SizedBox(width: palette.sectionSpacing),
+                          Expanded(flex: 7, child: stageSection),
                         ],
-                        if (briefSection != null) ...[
-                          SizedBox(height: palette.itemSpacing + 4),
-                          briefSection,
-                        ],
+                      )
+                    else ...[
+                      inputSection,
+                      SizedBox(height: palette.sectionSpacing),
+                      stageSection,
+                      SizedBox(height: palette.sectionSpacing),
+                      sequenceSection,
+                      if (!cfg.simplifiedLayout) ...[
+                        SizedBox(height: palette.itemSpacing + 6),
+                        librarySection,
+                        SizedBox(height: palette.itemSpacing + 6),
+                        recentSection,
                       ],
                     ],
-                  ),
+                  ],
                 ),
               ),
+            );
+            if (widget.embedded) {
+              return content;
+            }
+            return SingleChildScrollView(
+              padding: EdgeInsets.all(palette.pagePadding),
+              child: content,
             );
           },
         );
@@ -236,7 +267,7 @@ class _TextToSignPanelState extends State<TextToSignPanel> {
     );
   }
 
-  Widget _buildComposerSection({
+  Widget _buildInputSection({
     required TextToSignController ctrl,
     required SignEditorialPalette palette,
     required double scale,
@@ -245,109 +276,140 @@ class _TextToSignPanelState extends State<TextToSignPanel> {
 
     return EditorialCard(
       palette: palette,
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           EditorialSectionHeader(
             palette: palette,
-            eyebrow: 'STEP 01 · TRANSLATION INPUT',
-            title: 'Text-to-ISL Sign Demo',
+            eyebrow: 'SECTION 01 · TEXT INPUT & TRANSLATION',
+            title: 'Text to Sign',
+            subtitle: 'Convert your message into Indian Sign Language.',
             textScale: scale,
-            subtitle:
-                'Match starter English words to simulated or bundled ISL gloss tokens. Not a complete or fluent ISL sentence translator.',
-          ),
-          SizedBox(height: palette.itemSpacing + 4),
-          TextField(
-            controller: _textController,
-            minLines: 2,
-            maxLines: 4,
-            textInputAction: TextInputAction.done,
-            style: TextStyle(
-              fontSize: 15.5 * scale,
-              height: 1.4,
-              color: palette.textPrimary,
-            ),
-            onChanged: ctrl.setInputText,
-            onSubmitted: (value) => ctrl.convertAndPlay(value),
-            decoration: const InputDecoration(
-              labelText: 'English phrase for ISL avatar',
-              hintText: 'Try: Namaste, thank you, water please',
-              alignLabelWithHint: true,
+            trailing: EditorialPillBadge(
+              label: ctrl.isMockMode
+                  ? 'Mock Vocabulary'
+                  : ctrl.isClipPackUnavailable
+                  ? 'Clips Pending License'
+                  : 'Bundled ISL',
+              backgroundColor: palette.secondaryBackground,
+              foregroundColor: palette.textPrimary,
+              borderColor: palette.border,
+              borderWidth: palette.borderWidth,
+              textScale: scale,
             ),
           ),
-          SizedBox(height: palette.itemSpacing + 4),
+          const SizedBox(height: 12),
+          Semantics(
+            textField: true,
+            label: 'Text to convert into Indian Sign Language',
+            child: TextField(
+              controller: _textController,
+              minLines: 2,
+              maxLines: 4,
+              textInputAction: TextInputAction.done,
+              style: TextStyle(
+                fontSize: 16.5 * scale,
+                height: 1.45,
+                color: palette.textPrimary,
+              ),
+              onChanged: ctrl.setInputText,
+              onSubmitted: (value) {
+                FocusScope.of(context).unfocus();
+                ctrl.convertAndPlay(value);
+              },
+              decoration: const InputDecoration(
+                hintText: 'Type a word, sentence or message...',
+                alignLabelWithHint: true,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 16,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
           Wrap(
             spacing: 10,
             runSpacing: 10,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              FilledButton.icon(
-                onPressed: isLoading
-                    ? null
-                    : () => ctrl.convertAndPlay(_textController.text),
-                style: FilledButton.styleFrom(
-                  minimumSize: Size(192, palette.minTouchTarget + 4),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 22,
-                    vertical: 14,
+              Semantics(
+                button: true,
+                label: 'Translate entered text to Indian Sign Language',
+                child: FilledButton.icon(
+                  onPressed: isLoading
+                      ? null
+                      : () {
+                          FocusScope.of(context).unfocus();
+                          ctrl.convertAndPlay(_textController.text);
+                        },
+                  style: FilledButton.styleFrom(
+                    minimumSize: Size(
+                      204,
+                      palette.minTouchTarget < 50 ? 50 : palette.minTouchTarget,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 12,
+                    ),
                   ),
+                  icon: const Icon(Icons.sign_language_rounded, size: 19),
+                  label: const Text('Translate to Sign'),
                 ),
-                icon: const Icon(Icons.sign_language_rounded, size: 19),
-                label: const Text('Translate to Sign'),
               ),
-              OutlinedButton.icon(
-                onPressed: () {
-                  _textController.clear();
-                  ctrl.clear();
-                },
-                icon: const Icon(Icons.clear_rounded, size: 18),
-                label: const Text('Clear'),
-              ),
-            ],
-          ),
-          SizedBox(height: palette.itemSpacing + 6),
-          Text(
-            'STARTER ISL SAMPLE PHRASES',
-            style: SignEditorialTheme.eyebrowStyle(palette, scale),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final phrase in _samplePhrases)
-                ActionChip(
-                  label: Text(phrase),
-                  onPressed: () => _triggerPhrase(phrase),
+              Semantics(
+                button: true,
+                label: 'Clear entered text and sequence',
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    _textController.clear();
+                    ctrl.clear();
+                  },
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: Size(100, palette.minTouchTarget),
+                  ),
+                  icon: const Icon(Icons.clear_rounded, size: 18),
+                  label: const Text('Clear'),
                 ),
-            ],
-          ),
-          SizedBox(height: palette.itemSpacing + 4),
-          Divider(color: palette.border, height: 1, thickness: 1),
-          const SizedBox(height: 6),
-          Material(
-            type: MaterialType.transparency,
-            child: SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: Text(
-                'Fingerspell unsupported words (A–Z fallback)',
+              ),
+              Text(
+                'Only validated vocabulary can be translated; word matching is not complete ISL grammar.',
                 style: TextStyle(
-                  fontSize: 13.5 * scale,
-                  fontWeight: FontWeight.w600,
-                  color: palette.textPrimary,
-                ),
-              ),
-              subtitle: Text(
-                'Spells unsupported words letter-by-letter; not an ISL word or grammar translation.',
-                style: TextStyle(
-                  fontSize: 11.5 * scale,
+                  fontSize: 12 * scale,
                   color: palette.textSecondary,
                 ),
               ),
-              value: ctrl.allowFingerspellingFallback,
-              onChanged: ctrl.setAllowFingerspellingFallback,
-            ),
+            ],
           ),
+          if (ctrl.isFingerspellingAvailable) ...[
+            const SizedBox(height: 8),
+            Divider(color: palette.border, height: 1, thickness: 1),
+            Material(
+              type: MaterialType.transparency,
+              child: SwitchListTile.adaptive(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  'Fingerspell unsupported words (A–Z fallback)',
+                  style: TextStyle(
+                    fontSize: 13 * scale,
+                    fontWeight: FontWeight.w600,
+                    color: palette.textPrimary,
+                  ),
+                ),
+                subtitle: Text(
+                  'Spells unsupported words letter-by-letter; not an ISL word or grammar translation.',
+                  style: TextStyle(
+                    fontSize: 11.5 * scale,
+                    color: palette.textSecondary,
+                  ),
+                ),
+                value: ctrl.allowFingerspellingFallback,
+                onChanged: ctrl.setAllowFingerspellingFallback,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -370,7 +432,7 @@ class _TextToSignPanelState extends State<TextToSignPanel> {
         children: [
           EditorialSectionHeader(
             palette: palette,
-            eyebrow: 'STEP 02 · SIGN BREAKDOWN',
+            eyebrow: 'SIGN BREAKDOWN',
             title: 'ISL Gloss Sequence',
             textScale: scale,
             trailing: result != null && result.tokens.isNotEmpty
@@ -450,7 +512,7 @@ class _TextToSignPanelState extends State<TextToSignPanel> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Enter an English sentence above or tap a starter phrase to display structured ISL sign cards and animate the 3D avatar.',
+                    'Type a word, sentence or message above and tap Translate to Sign to display each sign token and drive the 3D avatar.',
                     style: SignEditorialTheme.bodyMutedStyle(
                       palette,
                       scale,
@@ -500,6 +562,16 @@ class _TextToSignPanelState extends State<TextToSignPanel> {
               _SignTokenStructuredCard(
                 index: i,
                 token: result.tokens[i],
+                resolution: ctrl.tokenResolutions.length > i
+                    ? ctrl.tokenResolutions[i]
+                    : IslGestureLibrary.resolveToken(
+                        result.tokens[i],
+                        isMockMode: ctrl.isMockMode,
+                        usesFingerspellingFallback:
+                            ctrl.usedFingerspellingFallback &&
+                            !result.tokens[i].isSupported,
+                        isClipPackExcluded: ctrl.isClipPackUnavailable,
+                      ),
                 isActive: activeWordIndex == i,
                 isMockMode: ctrl.isMockMode,
                 usesFingerspelling:
@@ -529,11 +601,13 @@ class _TextToSignPanelState extends State<TextToSignPanel> {
                   ),
                 ),
                 child: Text(
-                  ctrl.usedFingerspellingFallback
+                  ctrl.hasActivePendingDraft
+                      ? 'Not yet production-validated: ${ctrl.activePendingDrafts.map((d) => '${d.gloss} (${d.reviewBannerLabel} · ${d.sourceName})').join('; ')}.'
+                      : ctrl.usedFingerspellingFallback
                       ? 'Unsupported word(s) shown via A–Z fingerspelling fallback '
                             '(letter spelling only, not a grammatical ISL sentence): '
                             '${result.unsupportedWords.join(', ')}'
-                      : 'Unsupported words (text fallback only): '
+                      : 'Unsupported vocabulary (no verified animation clip bundled): '
                             '${result.unsupportedWords.join(', ')}',
                   style: TextStyle(
                     fontSize: 12.5 * scale,
@@ -548,6 +622,101 @@ class _TextToSignPanelState extends State<TextToSignPanel> {
             ],
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildGestureLibrarySection({
+    required IslGestureLibrary library,
+    required SignEditorialPalette palette,
+    required double scale,
+  }) {
+    final summaries = library.categorySummaries;
+
+    return EditorialCard(
+      palette: palette,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            childrenPadding: const EdgeInsets.fromLTRB(4, 4, 4, 14),
+            title: Text(
+              'GESTURE LIBRARY',
+              style: SignEditorialTheme.eyebrowStyle(palette, scale),
+            ),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Expandable ISL Catalog · ${IslGestureCategory.values.length} Categories',
+                    style: TextStyle(
+                      fontSize: 15.5 * scale,
+                      fontWeight: FontWeight.w700,
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                  EditorialPillBadge(
+                    label: '${library.verifiedCount} Verified ISL',
+                    backgroundColor: palette.secondaryBackground,
+                    foregroundColor: palette.textPrimary,
+                    borderColor: palette.border,
+                    borderWidth: palette.borderWidth,
+                    textScale: scale,
+                  ),
+                  if (library.pendingReviewCount > 0)
+                    EditorialPillBadge(
+                      label: '${library.pendingReviewCount} Pending Review',
+                      backgroundColor: palette.accentSurface,
+                      foregroundColor: palette.onAccentSurface,
+                      borderColor: palette.accentBorder,
+                      borderWidth: palette.borderWidth,
+                      textScale: scale,
+                    ),
+                  EditorialPillBadge(
+                    label: '${library.demoCount} Demo Pose',
+                    backgroundColor: palette.secondaryBackground,
+                    foregroundColor: palette.textPrimary,
+                    borderColor: palette.border,
+                    borderWidth: palette.borderWidth,
+                    textScale: scale,
+                  ),
+                ],
+              ),
+            ),
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Each gesture slot defines ID, gloss, animation asset reference, '
+                  'bone/hand mapping, duration, start/end pose, transition, license, '
+                  'attribution, and validation status. Only genuinely bundled or '
+                  'procedural demo animations are marked playable.',
+                  style: TextStyle(
+                    fontSize: 12.5 * scale,
+                    height: 1.4,
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              for (var i = 0; i < summaries.length; i++) ...[
+                _CategorySummaryRow(
+                  summary: summaries[i],
+                  palette: palette,
+                  textScale: scale,
+                ),
+                if (i != summaries.length - 1) const SizedBox(height: 8),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -607,55 +776,75 @@ class _TextToSignPanelState extends State<TextToSignPanel> {
       ),
     );
   }
+}
 
-  Widget _buildSequenceBrief({
-    required TextToSignController ctrl,
-    required SignEditorialPalette palette,
-    required double scale,
-  }) {
-    final result = ctrl.lastResult;
-    final playback = ctrl.playbackState;
-    final totalTokens = result?.tokens.length ?? 0;
-    final unsupportedCount = result?.unsupportedWords.length ?? 0;
-    final supportedCount = totalTokens - unsupportedCount;
-    final progressPct = playback.totalTokens > 0
-        ? '${(playback.progress.clamp(0.0, 1.0) * 100).round()}%'
-        : '—';
+class _CategorySummaryRow extends StatelessWidget {
+  const _CategorySummaryRow({
+    required this.summary,
+    required this.palette,
+    required this.textScale,
+  });
 
-    return EditorialDarkBriefCard(
-      palette: palette,
-      eyebrow: 'SIGN SEQUENCE BRIEF',
-      title: result == null
-          ? 'Indian Sign Language (ISL)'
-          : '$totalTokens Gloss Signs Queued',
-      textScale: scale,
-      metrics: [
-        (
-          label: ctrl.isMockMode
-              ? 'Starter Vocabulary (Mock)'
-              : 'Bundled Vocabulary',
-          value: '${ctrl.supportedVocabulary.length} words',
-        ),
-        (
-          label: 'Matched Word Signs',
-          value: result == null ? '—' : '$supportedCount',
-        ),
-        (
-          label: 'Text / Letter Fallback',
-          value: result == null ? '—' : '$unsupportedCount',
-        ),
-        (label: 'Animation Progress', value: progressPct),
-      ],
-      tags: [
-        ctrl.isMockMode
-            ? 'Mock Demo · Not Fluent ISL'
-            : ctrl.isClipPackUnavailable
-            ? 'Clips Excluded Pending License'
-            : 'ISL Standard (Review Pending)',
-        ctrl.allowFingerspellingFallback
-            ? 'A–Z Fallback Enabled'
-            : 'Explicit Text Fallback',
-      ],
+  final IslCategorySummary summary;
+  final SignEditorialPalette palette;
+  final double textScale;
+
+  @override
+  Widget build(BuildContext context) {
+    final statusText = summary.playableCount == 0
+        ? 'Planned (${summary.unsupportedCount} slot(s) awaiting licensed clip)'
+        : '${summary.verifiedCount} verified · '
+              '${summary.pendingReviewCount > 0 ? '${summary.pendingReviewCount} pending review · ' : ''}'
+              '${summary.demoCount} demo · '
+              '${summary.fingerspellingCount} letters · ${summary.unsupportedCount} planned';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: palette.background,
+        borderRadius: BorderRadius.circular(SignEditorialPalette.radiusInput),
+        border: Border.all(color: palette.border, width: palette.borderWidth),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  summary.category.label,
+                  style: TextStyle(
+                    fontSize: 13.5 * textScale,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  summary.category.description,
+                  style: TextStyle(
+                    fontSize: 12 * textScale,
+                    color: palette.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  statusText,
+                  style: TextStyle(
+                    fontSize: 11.5 * textScale,
+                    fontWeight: FontWeight.w600,
+                    color: summary.playableCount > 0
+                        ? (palette.highContrast
+                              ? palette.textPrimary
+                              : palette.successAccent)
+                        : palette.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -664,6 +853,7 @@ class _SignTokenStructuredCard extends StatelessWidget {
   const _SignTokenStructuredCard({
     required this.index,
     required this.token,
+    required this.resolution,
     required this.isActive,
     required this.isMockMode,
     required this.usesFingerspelling,
@@ -673,6 +863,7 @@ class _SignTokenStructuredCard extends StatelessWidget {
 
   final int index;
   final SignToken token;
+  final SignTokenResolution resolution;
   final bool isActive;
   final bool isMockMode;
   final bool usesFingerspelling;
@@ -682,46 +873,51 @@ class _SignTokenStructuredCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final stepNumber = (index + 1).toString().padLeft(2, '0');
-    final cardBg = isActive
-        ? (palette.highContrast
-              ? palette.secondaryBackground
-              : palette.secondaryBackground)
-        : palette.background;
+    final cardBg = isActive ? palette.secondaryBackground : palette.background;
     final borderColor = isActive
         ? (palette.highContrast ? palette.border : palette.accent)
-        : (palette.highContrast || token.isSupported
+        : (palette.highContrast || resolution.isVerifiedPlayableIsl
               ? palette.border
               : palette.accentBorder);
     final durationSeconds = (token.durationMs / 1000).toStringAsFixed(1);
+    final classification = resolution.summaryStatus;
 
+    final isPendingDraft =
+        classification == IslGestureValidationStatus.pendingReviewDraft;
     final statusLabel = isActive
-        ? 'Playing Now'
-        : token.isSupported
-        ? (isMockMode ? 'Mock Match' : 'Vocab Match')
-        : usesFingerspelling
-        ? 'A–Z Fingerspell'
-        : 'Fallback';
+        ? (token.isSupported
+              ? 'Playing Now'
+              : isPendingDraft
+              ? 'Previewing Draft'
+              : 'Text Fallback')
+        : classification.label;
 
     final statusBg = palette.highContrast
         ? palette.cardBackground
         : isActive
         ? palette.buttonPrimary
-        : token.isSupported
+        : classification == IslGestureValidationStatus.verifiedIsl
         ? palette.successSurface
+        : classification == IslGestureValidationStatus.demoTestOnly
+        ? palette.secondaryBackground
         : palette.accentSurface;
     final statusFg = palette.highContrast
         ? palette.textPrimary
         : isActive
         ? palette.onButtonPrimary
-        : token.isSupported
+        : classification == IslGestureValidationStatus.verifiedIsl
         ? palette.onSuccessSurface
+        : classification == IslGestureValidationStatus.demoTestOnly
+        ? palette.textPrimary
         : palette.onAccentSurface;
     final statusBorder = palette.highContrast
         ? palette.border
         : isActive
         ? palette.buttonPrimary
-        : token.isSupported
+        : classification == IslGestureValidationStatus.verifiedIsl
         ? palette.successBorder
+        : classification == IslGestureValidationStatus.demoTestOnly
+        ? palette.border
         : palette.accentBorder;
 
     return Semantics(
@@ -782,6 +978,8 @@ class _SignTokenStructuredCard extends StatelessWidget {
                       Text(
                         token.isSupported
                             ? token.gloss
+                            : isPendingDraft
+                            ? '${token.gloss} (Pending Review Draft)'
                             : '${token.gloss} (Fallback)',
                         style: TextStyle(
                           fontSize: 14 * textScale,
@@ -799,15 +997,20 @@ class _SignTokenStructuredCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 4),
                   Text(
-                    token.isSupported
-                        ? (isMockMode
-                              ? 'Simulated starter sign · ${durationSeconds}s (demo only)'
-                              : 'Bundled clip metadata · ${durationSeconds}s (ISL review pending)')
-                        : usesFingerspelling
-                        ? 'A–Z letter spelling fallback · not a word translation'
-                        : 'No bundled sign clip · ${durationSeconds}s text fallback',
+                    'Mapping: ${resolution.mappingStatus.label} · '
+                    'Animation: ${resolution.animationStatus.label} · '
+                    'Validation: ${resolution.validationStatus.label}',
+                    style: TextStyle(
+                      fontSize: 11.5 * textScale,
+                      fontWeight: FontWeight.w600,
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${resolution.explanation} (${durationSeconds}s)',
                     style: TextStyle(
                       fontSize: 11.5 * textScale,
                       color: palette.textSecondary,

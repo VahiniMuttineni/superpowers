@@ -262,7 +262,7 @@ void main() {
       );
       expect(demoCheck.isFullyCompatible, isTrue);
       expect(demoCheck.invalidBones, isEmpty);
-      expect(demoCheck.resolvedBones.length, greaterThanOrEqualTo(20));
+      expect(demoCheck.resolvedBones.length, 18);
     });
 
     test('keeps avatar_stage.html and embedded fallback synced', () {

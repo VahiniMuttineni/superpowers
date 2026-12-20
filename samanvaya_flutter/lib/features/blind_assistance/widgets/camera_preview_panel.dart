@@ -86,6 +86,10 @@ class CameraPreviewPanel extends StatelessWidget {
         state.isCameraSimulated ||
         (previewWidget == null && (frame?.isSimulated ?? state.isDemoMode));
     final hasLive = previewWidget != null;
+    final isCameraOff =
+        !hasLive &&
+        !state.isCameraSimulated &&
+        state.cameraStatus == CameraStatus.uninitialized;
 
     return Stack(
       children: [
@@ -99,9 +103,9 @@ class CameraPreviewPanel extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      const Color(0xFF29221D).withValues(alpha: 0.52),
+                      const Color(0xFF224234).withValues(alpha: 0.52),
                       Colors.transparent,
-                      const Color(0xFF29221D).withValues(alpha: 0.62),
+                      const Color(0xFF224234).withValues(alpha: 0.62),
                     ],
                   ),
                 ),
@@ -120,26 +124,42 @@ class CameraPreviewPanel extends StatelessWidget {
                 alignment: WrapAlignment.spaceBetween,
                 children: [
                   _StatusPill(
-                    icon: isSimulatedCamera
-                        ? Icons.science_outlined
-                        : Icons.videocam_outlined,
-                    label: isSimulatedCamera
-                        ? 'SIMULATED PREVIEW'
-                        : 'LIVE CAMERA',
-                    background: isSimulatedCamera
-                        ? (hasLive
-                              ? const Color(0xFF29221D).withValues(alpha: 0.78)
-                              : t.accentSoft)
-                        : (hasLive
-                              ? const Color(0xFF29221D).withValues(alpha: 0.80)
-                              : t.successSoft),
+                    icon: isCameraOff
+                        ? Icons.videocam_off_outlined
+                        : (isSimulatedCamera
+                              ? Icons.science_outlined
+                              : Icons.videocam_outlined),
+                    label: isCameraOff
+                        ? 'CAMERA OFF'
+                        : (isSimulatedCamera
+                              ? 'SIMULATED PREVIEW'
+                              : 'LIVE CAMERA'),
+                    background: isCameraOff
+                        ? t.secondaryBackground
+                        : (isSimulatedCamera
+                              ? (hasLive
+                                    ? const Color(0xFF224234).withValues(
+                                        alpha: 0.80,
+                                      )
+                                    : t.accentSoft)
+                              : (hasLive
+                                    ? const Color(0xFF224234).withValues(
+                                        alpha: 0.84,
+                                      )
+                                    : t.successSoft)),
                     foreground: hasLive
-                        ? const Color(0xFFFFFEF8)
-                        : (isSimulatedCamera ? t.accentInk : t.success),
+                        ? const Color(0xFFFFFFFF)
+                        : (isCameraOff
+                              ? t.primaryText
+                              : (isSimulatedCamera ? t.accentInk : t.success)),
                     borderColor: hasLive
                         ? Colors.white.withValues(alpha: 0.25)
-                        : (isSimulatedCamera ? t.border : t.successBorder),
-                    dotColor: isSimulatedCamera ? t.accent : t.success,
+                        : (isCameraOff || isSimulatedCamera
+                              ? t.border
+                              : t.successBorder),
+                    dotColor: isCameraOff
+                        ? t.secondaryText
+                        : (isSimulatedCamera ? t.accent : t.success),
                   ),
                   _StatusPill(
                     icon: state.isScanning
@@ -149,11 +169,11 @@ class CameraPreviewPanel extends StatelessWidget {
                     background: state.isScanning
                         ? t.primaryButton
                         : (hasLive
-                              ? const Color(0xFF29221D).withValues(alpha: 0.72)
+                              ? const Color(0xFF224234).withValues(alpha: 0.76)
                               : t.secondaryBackground),
                     foreground: state.isScanning
                         ? t.primaryButtonText
-                        : (hasLive ? const Color(0xFFFFFEF8) : t.primaryText),
+                        : (hasLive ? const Color(0xFFFFFFFF) : t.primaryText),
                     borderColor: state.isScanning
                         ? t.primaryButton
                         : (hasLive
@@ -176,20 +196,25 @@ class CameraPreviewPanel extends StatelessWidget {
                           border: Border.all(color: t.border),
                         ),
                         child: Icon(
-                          state.mode == BlindAssistanceMode.detectSurroundings
-                              ? Icons.visibility_outlined
-                              : Icons.document_scanner_outlined,
+                          isCameraOff
+                              ? Icons.videocam_off_outlined
+                              : (state.mode ==
+                                        BlindAssistanceMode.detectSurroundings
+                                    ? Icons.visibility_outlined
+                                    : Icons.document_scanner_outlined),
                           size: 28,
                           color: t.primaryText,
                         ),
                       ),
                       const SizedBox(height: 14),
                       Text(
-                        frame?.sceneLabel ??
-                            (state.mode ==
-                                    BlindAssistanceMode.detectSurroundings
-                                ? 'Point camera forward to detect objects & people'
-                                : 'Center text or signboard inside the frame'),
+                        isCameraOff
+                            ? 'Camera paused — hardware turned off'
+                            : (frame?.sceneLabel ??
+                                  (state.mode ==
+                                          BlindAssistanceMode.detectSurroundings
+                                      ? 'Point camera forward to detect objects & people'
+                                      : 'Center text or signboard inside the frame')),
                         textAlign: TextAlign.center,
                         style: textTheme.titleMedium?.copyWith(
                           color: t.primaryText,
@@ -199,9 +224,11 @@ class CameraPreviewPanel extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        isSimulatedCamera
-                            ? 'In-memory synthetic scene for offline review.'
-                            : 'Frames stay ephemeral in memory.',
+                        isCameraOff
+                            ? 'Tap "Start Live Scan" or "Turn On Camera" to resume.'
+                            : (isSimulatedCamera
+                                  ? 'In-memory synthetic scene for offline review.'
+                                  : 'Frames stay ephemeral in memory.'),
                         textAlign: TextAlign.center,
                         style: textTheme.bodySmall?.copyWith(
                           color: t.secondaryText,
@@ -233,7 +260,7 @@ class CameraPreviewPanel extends StatelessWidget {
                     'Frames are processed in memory and never saved.',
                     textAlign: TextAlign.center,
                     style: textTheme.bodySmall?.copyWith(
-                      color: hasLive ? const Color(0xFFF7F4EA) : t.eyebrowText,
+                      color: hasLive ? const Color(0xFFFFFFFF) : t.eyebrowText,
                     ),
                   ),
                 ),
@@ -412,14 +439,14 @@ class _ZoneMarker extends StatelessWidget {
           color: onVideo ? Colors.white.withValues(alpha: 0.45) : t.border,
         ),
         color: onVideo
-            ? const Color(0xFF29221D).withValues(alpha: 0.56)
+            ? const Color(0xFF224234).withValues(alpha: 0.60)
             : t.secondaryBackground,
       ),
       child: Text(
         label,
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: onVideo ? const Color(0xFFFFFEF8) : t.eyebrowText,
+          color: onVideo ? const Color(0xFFFFFFFF) : t.eyebrowText,
           fontWeight: FontWeight.w700,
           letterSpacing: 1.1,
         ),

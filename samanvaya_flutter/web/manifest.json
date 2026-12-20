@@ -1,11 +1,11 @@
 {
-    "name": "samanvaya",
-    "short_name": "samanvaya",
+    "name": "SAMANVAYA",
+    "short_name": "SAMANVAYA",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F7F4EA",
+    "theme_color": "#224234",
+    "description": "A world without barriers. Different abilities. Equal possibilities.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

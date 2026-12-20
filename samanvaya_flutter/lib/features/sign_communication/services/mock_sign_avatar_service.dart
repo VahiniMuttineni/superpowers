@@ -31,8 +31,15 @@ class MockSignAvatarService implements SignAvatarService {
 
   int _runId = 0;
   bool _isPaused = false;
+  double _playbackSpeed = 1.0;
   Completer<void>? _pauseCompleter;
   bool _disposed = false;
+
+  double get playbackSpeed => _playbackSpeed;
+
+  Future<void> setPlaybackSpeed(double speed) async {
+    _playbackSpeed = speed.clamp(0.25, 2.0).toDouble();
+  }
 
   @override
   List<String> get supportedVocabulary => IslVocabulary.glosses;
@@ -87,6 +94,9 @@ class MockSignAvatarService implements SignAvatarService {
       return;
     }
 
+    var playedCount = 0;
+    var unsupportedCount = 0;
+
     for (var i = 0; i < tokens.length; i++) {
       await _waitIfPaused(activeRun);
       if (_disposed || activeRun != _runId) {
@@ -100,7 +110,15 @@ class MockSignAvatarService implements SignAvatarService {
           token.assetPath!.trim().isNotEmpty &&
           supportedVocabulary.contains(token.gloss);
 
-      final progress = (i + 1) / tokens.length;
+      if (hasAnimation) {
+        playedCount++;
+      } else {
+        unsupportedCount++;
+      }
+
+      final progress = hasAnimation
+          ? (i + 1) / tokens.length
+          : (playedCount / tokens.length);
       _emit(
         SignAvatarPlaybackState(
           status: hasAnimation
@@ -110,6 +128,9 @@ class MockSignAvatarService implements SignAvatarService {
           progress: progress,
           activeIndex: i,
           totalTokens: tokens.length,
+          errorMessage: hasAnimation
+              ? null
+              : 'No licensed, validated ISL animation is available for "${token.gloss}". No gesture was performed.',
         ),
       );
 
@@ -124,15 +145,32 @@ class MockSignAvatarService implements SignAvatarService {
     }
 
     if (!_disposed && activeRun == _runId) {
-      _emit(
-        SignAvatarPlaybackState(
-          status: SignAvatarPlaybackStatus.completed,
-          activeToken: tokens.last,
-          progress: 1.0,
-          activeIndex: tokens.length - 1,
-          totalTokens: tokens.length,
-        ),
-      );
+      if (playedCount == 0 && unsupportedCount > 0) {
+        _emit(
+          SignAvatarPlaybackState(
+            status: SignAvatarPlaybackStatus.unsupportedFallback,
+            activeToken: tokens.last,
+            progress: 0.0,
+            activeIndex: tokens.length - 1,
+            totalTokens: tokens.length,
+            errorMessage:
+                'No licensed, validated ISL animation was played for '
+                '${tokens.map((t) => '"${t.gloss}"').join(', ')}. '
+                'Showing text fallback only.',
+            isUnavailable: true,
+          ),
+        );
+      } else {
+        _emit(
+          SignAvatarPlaybackState(
+            status: SignAvatarPlaybackStatus.completed,
+            activeToken: tokens.last,
+            progress: 1.0,
+            activeIndex: tokens.length - 1,
+            totalTokens: tokens.length,
+          ),
+        );
+      }
     }
   }
 
@@ -142,7 +180,8 @@ class MockSignAvatarService implements SignAvatarService {
     }
     final baseMs = token.durationMs > 0 ? token.durationMs : 1200;
     // Slightly gentler step cadence when reduceMotion is active.
-    final effectiveMs = reduceMotion ? (baseMs * 1.25).round() : baseMs;
+    final motionAdjusted = reduceMotion ? baseMs * 1.25 : baseMs.toDouble();
+    final effectiveMs = (motionAdjusted / _playbackSpeed).round();
     return Duration(milliseconds: effectiveMs);
   }
 

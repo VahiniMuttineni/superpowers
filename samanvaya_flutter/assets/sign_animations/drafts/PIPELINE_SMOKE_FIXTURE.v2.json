@@ -1,0 +1,347 @@
+{
+  "schemaVersion": "samanvaya.isl_gesture.v2",
+  "gestureId": "fixture.pipeline_smoke_test",
+  "gloss": "PIPELINE_SMOKE_FIXTURE (Not ISL)",
+  "category": "common_phrases",
+  "triggers": [],
+  "isWordTranslation": false,
+  "rig": {
+    "modelAssetPath": "assets/avatar/samanvaya_office_man_cc0.glb",
+    "sha256": "d468fb077ba7f30db5e07c403bc6ae179ef8165d62dcbdadd84ef0b85efddedb",
+    "boneConvention": "mixamorig_canonical",
+    "requiredBones": [
+      "mixamorigLeftArm",
+      "mixamorigLeftForeArm",
+      "mixamorigLeftHand",
+      "mixamorigRightArm",
+      "mixamorigRightForeArm",
+      "mixamorigRightHand"
+    ],
+    "resolvedAliases": {
+      "mixamorigLeftArm": "upperarm_l",
+      "mixamorigLeftForeArm": "lowerarm_l",
+      "mixamorigLeftHand": "hand_l",
+      "mixamorigRightArm": "upperarm_r",
+      "mixamorigRightForeArm": "lowerarm_r",
+      "mixamorigRightHand": "hand_r"
+    }
+  },
+  "timing": {
+    "totalDurationMs": 2100,
+    "transitionInMs": 180,
+    "transitionOutMs": 180,
+    "startPoseId": "NEUTRAL_RELAXED",
+    "endPoseId": "NEUTRAL_RELAXED"
+  },
+  "keyframes": [
+    {
+      "timeMs": 650,
+      "label": "lift_both_arms_forward_test",
+      "easing": "smoothstep",
+      "bones": {
+        "mixamorigLeftArm": {
+          "rotationQuat": [
+            0.060584,
+            -0.214723,
+            -0.264702,
+            0.938166
+          ]
+        },
+        "mixamorigRightArm": {
+          "rotationQuat": [
+            0.060584,
+            0.214723,
+            0.264702,
+            0.938166
+          ]
+        },
+        "mixamorigLeftForeArm": {
+          "rotationQuat": [
+            -0.102035,
+            -0.198407,
+            0.445811,
+            0.866877
+          ]
+        },
+        "mixamorigRightForeArm": {
+          "rotationQuat": [
+            -0.102035,
+            0.198407,
+            -0.445811,
+            0.866877
+          ]
+        }
+      }
+    },
+    {
+      "timeMs": 1400,
+      "label": "wrist_basis_retarget_test",
+      "easing": "smoothstep",
+      "bones": {
+        "mixamorigLeftHand": {
+          "rotationQuat": [
+            0.140438,
+            0.117679,
+            0.099859,
+            0.977986
+          ]
+        },
+        "mixamorigRightHand": {
+          "rotationQuat": [
+            0.140438,
+            -0.117679,
+            -0.099859,
+            0.977986
+          ]
+        }
+      }
+    },
+    {
+      "timeMs": 2100,
+      "label": "return_neutral_test",
+      "easing": "smoothstep",
+      "bones": {
+        "mixamorigLeftArm": {
+          "rotationQuat": [
+            0.0,
+            0.0,
+            -0.585097,
+            0.810963
+          ]
+        },
+        "mixamorigRightArm": {
+          "rotationQuat": [
+            0.0,
+            0.0,
+            0.585097,
+            0.810963
+          ]
+        },
+        "mixamorigLeftForeArm": {
+          "rotationQuat": [
+            0.0,
+            0.0,
+            0.039989,
+            0.9992
+          ]
+        },
+        "mixamorigRightForeArm": {
+          "rotationQuat": [
+            0.0,
+            0.0,
+            -0.039989,
+            0.9992
+          ]
+        },
+        "mixamorigLeftHand": {
+          "rotationQuat": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "mixamorigRightHand": {
+          "rotationQuat": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      }
+    }
+  ],
+  "nonManualMarkers": [],
+  "provenance": {
+    "sourceType": "pipeline_test_fixture",
+    "license": "Internal Test Fixture (CC0 compatible, NOT an ISL sign)",
+    "creator": "SAMANVAYA Member 3",
+    "attribution": "Original synthetic pipeline verification fixture \u2014 not ISL vocabulary",
+    "consentConfirmed": false,
+    "referenceAssetSha256": null
+  },
+  "signerValidation": {
+    "status": "pending_review",
+    "reviewerName": null,
+    "reviewerRole": null,
+    "validatedAt": null,
+    "dialectNotes": null,
+    "evidenceNotes": "Converted by gesture_asset_pipeline.py; awaiting independent fluent ISL signer review."
+  },
+  "runtimeClip": {
+    "id": "PIPELINE_SMOKE_FIXTURE (Not ISL)",
+    "category": "common_phrases",
+    "durationMs": 2100,
+    "isWordTranslation": false,
+    "stageDurationsMs": [
+      650,
+      750,
+      700
+    ],
+    "stages": [
+      [
+        {
+          "bone": "mixamorigLeftArm",
+          "property": "rotation",
+          "axis": "z",
+          "targetRadians": 0.0,
+          "direction": "+",
+          "targetQuat": [
+            0.060584,
+            -0.214723,
+            -0.264702,
+            0.938166
+          ]
+        },
+        {
+          "bone": "mixamorigRightArm",
+          "property": "rotation",
+          "axis": "z",
+          "targetRadians": 0.0,
+          "direction": "+",
+          "targetQuat": [
+            0.060584,
+            0.214723,
+            0.264702,
+            0.938166
+          ]
+        },
+        {
+          "bone": "mixamorigLeftForeArm",
+          "property": "rotation",
+          "axis": "z",
+          "targetRadians": 0.0,
+          "direction": "+",
+          "targetQuat": [
+            -0.102035,
+            -0.198407,
+            0.445811,
+            0.866877
+          ]
+        },
+        {
+          "bone": "mixamorigRightForeArm",
+          "property": "rotation",
+          "axis": "z",
+          "targetRadians": 0.0,
+          "direction": "+",
+          "targetQuat": [
+            -0.102035,
+            0.198407,
+            -0.445811,
+            0.866877
+          ]
+        }
+      ],
+      [
+        {
+          "bone": "mixamorigLeftHand",
+          "property": "rotation",
+          "axis": "z",
+          "targetRadians": 0.0,
+          "direction": "+",
+          "targetQuat": [
+            0.140438,
+            0.117679,
+            0.099859,
+            0.977986
+          ]
+        },
+        {
+          "bone": "mixamorigRightHand",
+          "property": "rotation",
+          "axis": "z",
+          "targetRadians": 0.0,
+          "direction": "+",
+          "targetQuat": [
+            0.140438,
+            -0.117679,
+            -0.099859,
+            0.977986
+          ]
+        }
+      ],
+      [
+        {
+          "bone": "mixamorigLeftArm",
+          "property": "rotation",
+          "axis": "z",
+          "targetRadians": 0.0,
+          "direction": "+",
+          "targetQuat": [
+            0.0,
+            0.0,
+            -0.585097,
+            0.810963
+          ]
+        },
+        {
+          "bone": "mixamorigRightArm",
+          "property": "rotation",
+          "axis": "z",
+          "targetRadians": 0.0,
+          "direction": "+",
+          "targetQuat": [
+            0.0,
+            0.0,
+            0.585097,
+            0.810963
+          ]
+        },
+        {
+          "bone": "mixamorigLeftForeArm",
+          "property": "rotation",
+          "axis": "z",
+          "targetRadians": 0.0,
+          "direction": "+",
+          "targetQuat": [
+            0.0,
+            0.0,
+            0.039989,
+            0.9992
+          ]
+        },
+        {
+          "bone": "mixamorigRightForeArm",
+          "property": "rotation",
+          "axis": "z",
+          "targetRadians": 0.0,
+          "direction": "+",
+          "targetQuat": [
+            0.0,
+            0.0,
+            -0.039989,
+            0.9992
+          ]
+        },
+        {
+          "bone": "mixamorigLeftHand",
+          "property": "rotation",
+          "axis": "z",
+          "targetRadians": 0.0,
+          "direction": "+",
+          "targetQuat": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "bone": "mixamorigRightHand",
+          "property": "rotation",
+          "axis": "z",
+          "targetRadians": 0.0,
+          "direction": "+",
+          "targetQuat": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      ]
+    ]
+  }
+}

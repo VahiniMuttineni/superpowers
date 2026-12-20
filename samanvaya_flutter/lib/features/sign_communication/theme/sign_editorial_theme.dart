@@ -59,18 +59,18 @@ class SignEditorialPalette {
     required this.animationDuration,
   });
 
-  // Core Tripmind editorial palette hex constants.
+  // Global green & white palette constants (names retained for compatibility).
   static const Color warmIvory = Color(0xFFF7F4EA);
-  static const Color softCream = Color(0xFFEFEBDD);
-  static const Color cardIvory = Color(0xFFFFFEF8);
-  static const Color sensoryCardIvory = Color(0xFFFAF8F0);
-  static const Color darkEspresso = Color(0xFF29221D);
-  static const Color mutedWarmGrey = Color(0xFF827B70);
-  static const Color primaryButtonBrown = Color(0xFF30251F);
-  static const Color primaryButtonHover = Color(0xFF43352D);
-  static const Color subtleBeige = Color(0xFFDED8C9);
-  static const Color warmBronze = Color(0xFFB58B67);
-  static const Color mutedSageGreen = Color(0xFF5D7A5C);
+  static const Color softCream = Color(0xFFE4ECE5);
+  static const Color cardIvory = Color(0xFFFFFFFF);
+  static const Color sensoryCardIvory = Color(0xFFFAFBF9);
+  static const Color darkEspresso = Color(0xFF20382C);
+  static const Color mutedWarmGrey = Color(0xFF486153);
+  static const Color primaryButtonBrown = Color(0xFF224234);
+  static const Color primaryButtonHover = Color(0xFF183126);
+  static const Color subtleBeige = Color(0xFFD4DED4);
+  static const Color warmBronze = Color(0xFF52765E);
+  static const Color mutedSageGreen = Color(0xFF52765E);
 
   static const double radiusCard = 18;
   static const double radiusStage = 16;
@@ -195,32 +195,32 @@ class SignEditorialPalette {
         sensoryFriendlyMode: config.sensoryFriendlyMode,
         simplifiedLayout: config.simplifiedLayout,
         reduceMotion: config.reduceMotion,
-        background: const Color(0xFF1C1714),
-        secondaryBackground: const Color(0xFF251F1B),
-        cardBackground: const Color(0xFF2B241F),
-        darkHeroSurface: const Color(0xFF14100E),
-        darkHeroDivider: const Color(0xFF423730),
-        onDarkHeroPrimary: warmIvory,
-        onDarkHeroSecondary: const Color(0xFFC8C0B4),
-        textPrimary: warmIvory,
-        textSecondary: const Color(0xFFB5ACA0),
-        buttonPrimary: const Color(0xFFEFEBDD),
-        buttonPrimaryHover: const Color(0xFFDCD5C4),
-        onButtonPrimary: darkEspresso,
-        border: const Color(0xFF443931),
-        focusBorder: warmBronze,
-        accent: const Color(0xFFCBA37F),
-        accentSurface: const Color(0xFF332820),
-        accentBorder: const Color(0xFF6B533F),
-        onAccentSurface: const Color(0xFFF3DEC7),
-        successAccent: const Color(0xFF8AA888),
-        successSurface: const Color(0xFF222B21),
-        successBorder: const Color(0xFF445743),
-        onSuccessSurface: const Color(0xFFD8E6D6),
-        errorAccent: const Color(0xFFE08B7B),
-        errorSurface: const Color(0xFF34211E),
-        errorBorder: const Color(0xFF6F423A),
-        onErrorSurface: const Color(0xFFF9D7D0),
+        background: const Color(0xFF101A15),
+        secondaryBackground: const Color(0xFF16241D),
+        cardBackground: const Color(0xFF1D2F26),
+        darkHeroSurface: const Color(0xFF16241D),
+        darkHeroDivider: const Color(0xFF2E4539),
+        onDarkHeroPrimary: const Color(0xFFFFFFFF),
+        onDarkHeroSecondary: const Color(0xFFC2D4C8),
+        textPrimary: const Color(0xFFF3F7F4),
+        textSecondary: const Color(0xFFC2D4C8),
+        buttonPrimary: const Color(0xFF9CC5A8),
+        buttonPrimaryHover: const Color(0xFFB3D5BC),
+        onButtonPrimary: const Color(0xFF101A15),
+        border: const Color(0xFF2E4539),
+        focusBorder: const Color(0xFF9CC5A8),
+        accent: const Color(0xFF9CC5A8),
+        accentSurface: const Color(0xFF1E3629),
+        accentBorder: const Color(0xFF3A5C48),
+        onAccentSurface: const Color(0xFFE4ECE5),
+        successAccent: const Color(0xFF9CC5A8),
+        successSurface: const Color(0xFF1E3629),
+        successBorder: const Color(0xFF3A5C48),
+        onSuccessSurface: const Color(0xFFE4ECE5),
+        errorAccent: const Color(0xFFF4A3A3),
+        errorSurface: const Color(0xFF471F1F),
+        errorBorder: const Color(0xFF7A3B3B),
+        onErrorSurface: const Color(0xFFFDECEC),
         borderWidth: borderWidth,
         minTouchTarget: minTouchTarget,
         pagePadding: pagePadding,
@@ -238,32 +238,32 @@ class SignEditorialPalette {
       sensoryFriendlyMode: config.sensoryFriendlyMode,
       simplifiedLayout: config.simplifiedLayout,
       reduceMotion: config.reduceMotion,
-      background: calm ? const Color(0xFFF5F2E8) : warmIvory,
-      secondaryBackground: calm ? const Color(0xFFECE8DA) : softCream,
+      background: calm ? const Color(0xFFF4F6F1) : warmIvory,
+      secondaryBackground: softCream,
       cardBackground: calm ? sensoryCardIvory : cardIvory,
-      darkHeroSurface: const Color(0xFF251E19),
-      darkHeroDivider: const Color(0xFF423730),
-      onDarkHeroPrimary: warmIvory,
-      onDarkHeroSecondary: const Color(0xFFC5BCB0),
+      darkHeroSurface: const Color(0xFF224234),
+      darkHeroDivider: const Color(0xFF3A6652),
+      onDarkHeroPrimary: const Color(0xFFFFFFFF),
+      onDarkHeroSecondary: const Color(0xFFDCE8DF),
       textPrimary: darkEspresso,
       textSecondary: mutedWarmGrey,
-      buttonPrimary: primaryButtonBrown,
+      buttonPrimary: calm ? const Color(0xFF2F4C3F) : primaryButtonBrown,
       buttonPrimaryHover: primaryButtonHover,
       onButtonPrimary: cardIvory,
       border: subtleBeige,
-      focusBorder: calm ? const Color(0xFF9F7E61) : warmBronze,
-      accent: calm ? const Color(0xFF9F7E61) : warmBronze,
-      accentSurface: const Color(0xFFF6EFE4),
-      accentBorder: const Color(0xFFDECAAF),
-      onAccentSurface: const Color(0xFF614021),
-      successAccent: calm ? const Color(0xFF677E66) : mutedSageGreen,
-      successSurface: const Color(0xFFEDF2EB),
-      successBorder: const Color(0xFFC9D6C5),
-      onSuccessSurface: const Color(0xFF334A33),
-      errorAccent: const Color(0xFF9B483A),
-      errorSurface: const Color(0xFFF7ECE9),
-      errorBorder: const Color(0xFFDFC0B9),
-      onErrorSurface: const Color(0xFF682C21),
+      focusBorder: calm ? const Color(0xFF2F4C3F) : primaryButtonBrown,
+      accent: mutedSageGreen,
+      accentSurface: softCream,
+      accentBorder: const Color(0xFFBACFBF),
+      onAccentSurface: darkEspresso,
+      successAccent: const Color(0xFF2E6B47),
+      successSurface: softCream,
+      successBorder: const Color(0xFFBACFBF),
+      onSuccessSurface: darkEspresso,
+      errorAccent: const Color(0xFF9B2C2C),
+      errorSurface: const Color(0xFFFDECEC),
+      errorBorder: const Color(0xFFE5BABA),
+      onErrorSurface: const Color(0xFF5E1616),
       borderWidth: borderWidth,
       minTouchTarget: minTouchTarget,
       pagePadding: pagePadding,
