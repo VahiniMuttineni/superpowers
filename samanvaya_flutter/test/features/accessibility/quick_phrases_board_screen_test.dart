@@ -447,6 +447,126 @@ void main() {
         expect(find.text('Synced'), findsNothing);
       },
     );
+
+    testWidgets(
+      'mobile hides FAB when no phrases exist, shows FAB once phrase is added, and hides FAB on empty category filter',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final prefs = MockPreferencesService();
+        final quickPhrases = MockQuickPhraseService(
+          seedPhrases: const <QuickPhraseItem>[],
+        );
+        final speech = MockAacSpeechService();
+        final controller = QuickPhrasesController(
+          quickPhraseService: quickPhrases,
+          preferencesService: prefs,
+          speechService: speech,
+        );
+        final deps = AppDependencies.mock();
+        addTearDown(() {
+          controller.dispose();
+          speech.dispose();
+          prefs.dispose();
+          quickPhrases.dispose();
+          deps.dispose();
+        });
+
+        await tester.pumpWidget(
+          wrap(deps, QuickPhrasesBoardScreen(controller: controller)),
+        );
+        await tester.pumpAndSettle();
+
+        // Empty state on mobile: single button inside empty card, FAB hidden.
+        expect(find.text('No quick phrases saved yet'), findsOneWidget);
+        expect(
+          find.byKey(const Key('add_first_quick_phrase_button')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('add_quick_phrase_fab')), findsNothing);
+
+        // Create first phrase using the empty-state button.
+        await tester.tap(
+          find.byKey(const Key('add_first_quick_phrase_button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('phrase_label_field')),
+          'Water please',
+        );
+        await tester.enterText(
+          find.byKey(const Key('phrase_text_field')),
+          'Could I have some water, please?',
+        );
+        await tester.enterText(
+          find.byKey(const Key('phrase_category_field')),
+          'needs',
+        );
+        await tester.tap(find.byKey(const Key('phrase_save_button')));
+        await tester.pumpAndSettle();
+
+        // Phrase exists: empty-state button gone, FAB shown.
+        expect(find.text('Water please'), findsOneWidget);
+        expect(
+          find.byKey(const Key('add_first_quick_phrase_button')),
+          findsNothing,
+        );
+        expect(find.byKey(const Key('add_quick_phrase_fab')), findsOneWidget);
+
+        // Filter to a category with no matching phrases -> single button only.
+        await tester.tap(find.widgetWithText(ChoiceChip, 'greetings'));
+        await tester.pumpAndSettle();
+        expect(find.text('No phrases in "greetings"'), findsOneWidget);
+        expect(
+          find.byKey(const Key('add_first_quick_phrase_button')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('add_quick_phrase_fab')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'desktop (>= 720dp) preserves floating Add phrase button when empty',
+      (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(1024, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final prefs = MockPreferencesService();
+        final quickPhrases = MockQuickPhraseService(
+          seedPhrases: const <QuickPhraseItem>[],
+        );
+        final speech = MockAacSpeechService();
+        final controller = QuickPhrasesController(
+          quickPhraseService: quickPhrases,
+          preferencesService: prefs,
+          speechService: speech,
+        );
+        final deps = AppDependencies.mock();
+        addTearDown(() {
+          controller.dispose();
+          speech.dispose();
+          prefs.dispose();
+          quickPhrases.dispose();
+          deps.dispose();
+        });
+
+        await tester.pumpWidget(
+          wrap(deps, QuickPhrasesBoardScreen(controller: controller)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('add_first_quick_phrase_button')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('add_quick_phrase_fab')), findsOneWidget);
+      },
+    );
   });
 }
 

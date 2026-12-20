@@ -135,22 +135,23 @@ class _TextToSignPanelState extends State<TextToSignPanel> {
 
         return LayoutBuilder(
           builder: (context, constraints) {
+            final isMobile = constraints.maxWidth < 600;
             final useTwoColumn =
                 widget.twoColumnStudio && constraints.maxWidth >= 980;
             final stageHeight = useTwoColumn
                 ? 540.0
-                : (widget.embedded
-                      ? (constraints.maxWidth >= 600 ? 460.0 : 390.0)
-                      : (constraints.maxWidth >= 960
-                            ? 500.0
-                            : constraints.maxWidth >= 640
-                            ? 440.0
-                            : 380.0));
+                : (constraints.maxWidth >= 640
+                      ? 440.0
+                      : constraints.maxWidth >= 360
+                      ? 360.0
+                      : 320.0);
 
             final inputSection = _buildInputSection(
               ctrl: ctrl,
               palette: palette,
               scale: scale,
+              isMobile: isMobile,
+              availableWidth: constraints.maxWidth,
             );
             final stageSection = SignAvatarViewContract(
               avatarService: ctrl.avatarService,
@@ -239,14 +240,22 @@ class _TextToSignPanelState extends State<TextToSignPanel> {
                       )
                     else ...[
                       inputSection,
-                      SizedBox(height: palette.sectionSpacing),
+                      SizedBox(
+                        height: isMobile ? 12 : palette.sectionSpacing,
+                      ),
                       stageSection,
-                      SizedBox(height: palette.sectionSpacing),
+                      SizedBox(
+                        height: isMobile ? 12 : palette.sectionSpacing,
+                      ),
                       sequenceSection,
                       if (!cfg.simplifiedLayout) ...[
-                        SizedBox(height: palette.itemSpacing + 6),
+                        SizedBox(
+                          height: isMobile ? 12 : palette.itemSpacing + 6,
+                        ),
                         librarySection,
-                        SizedBox(height: palette.itemSpacing + 6),
+                        SizedBox(
+                          height: isMobile ? 12 : palette.itemSpacing + 6,
+                        ),
                         recentSection,
                       ],
                     ],
@@ -271,46 +280,120 @@ class _TextToSignPanelState extends State<TextToSignPanel> {
     required TextToSignController ctrl,
     required SignEditorialPalette palette,
     required double scale,
+    required bool isMobile,
+    required double availableWidth,
   }) {
     final isLoading = ctrl.statusInfo.status == SignFeatureStatus.loading;
+    final stackButtons = availableWidth < 310 || scale > 1.35;
+    final badge = EditorialPillBadge(
+      label: ctrl.isMockMode
+          ? 'Mock Vocabulary'
+          : ctrl.isClipPackUnavailable
+          ? 'Clips Pending License'
+          : 'Bundled ISL',
+      backgroundColor: palette.secondaryBackground,
+      foregroundColor: palette.textPrimary,
+      borderColor: palette.border,
+      borderWidth: palette.borderWidth,
+      textScale: scale,
+    );
+
+    final translateBtn = Semantics(
+      button: true,
+      label: 'Translate entered text to Indian Sign Language',
+      child: FilledButton.icon(
+        onPressed: isLoading
+            ? null
+            : () {
+                FocusScope.of(context).unfocus();
+                ctrl.convertAndPlay(_textController.text);
+              },
+        style: FilledButton.styleFrom(
+          minimumSize: Size(
+            isMobile ? 0 : 204,
+            palette.minTouchTarget < 48 ? 48 : palette.minTouchTarget,
+          ),
+          padding: EdgeInsets.symmetric(
+            horizontal: isMobile ? 14 : 22,
+            vertical: isMobile ? 10 : 12,
+          ),
+        ),
+        icon: const Icon(Icons.sign_language_rounded, size: 18),
+        label: const Text(
+          'Translate to Sign',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
+    final clearBtn = Semantics(
+      button: true,
+      label: 'Clear entered text and sequence',
+      child: OutlinedButton.icon(
+        onPressed: () {
+          _textController.clear();
+          ctrl.clear();
+        },
+        style: OutlinedButton.styleFrom(
+          minimumSize: Size(
+            isMobile ? 88 : 100,
+            palette.minTouchTarget < 48 ? 48 : palette.minTouchTarget,
+          ),
+          padding: EdgeInsets.symmetric(
+            horizontal: isMobile ? 12 : 16,
+            vertical: isMobile ? 10 : 12,
+          ),
+        ),
+        icon: const Icon(Icons.clear_rounded, size: 18),
+        label: const Text('Clear'),
+      ),
+    );
 
     return EditorialCard(
       palette: palette,
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(isMobile ? 14 : 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          EditorialSectionHeader(
-            palette: palette,
-            eyebrow: 'SECTION 01 · TEXT INPUT & TRANSLATION',
-            title: 'Text to Sign',
-            subtitle: 'Convert your message into Indian Sign Language.',
-            textScale: scale,
-            trailing: EditorialPillBadge(
-              label: ctrl.isMockMode
-                  ? 'Mock Vocabulary'
-                  : ctrl.isClipPackUnavailable
-                  ? 'Clips Pending License'
-                  : 'Bundled ISL',
-              backgroundColor: palette.secondaryBackground,
-              foregroundColor: palette.textPrimary,
-              borderColor: palette.border,
-              borderWidth: palette.borderWidth,
+          if (widget.twoColumnStudio && isMobile)
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'Enter text to sign',
+                  style: TextStyle(
+                    fontSize: 15 * scale,
+                    fontWeight: FontWeight.w600,
+                    color: palette.textPrimary,
+                  ),
+                ),
+                badge,
+              ],
+            )
+          else
+            EditorialSectionHeader(
+              palette: palette,
+              eyebrow: 'SECTION 01 · TEXT INPUT & TRANSLATION',
+              title: 'Text to Sign',
+              subtitle: 'Convert your message into Indian Sign Language.',
               textScale: scale,
+              trailing: badge,
             ),
-          ),
-          const SizedBox(height: 12),
+          SizedBox(height: isMobile ? 10 : 12),
           Semantics(
             textField: true,
             label: 'Text to convert into Indian Sign Language',
             child: TextField(
               controller: _textController,
-              minLines: 2,
-              maxLines: 4,
+              minLines: isMobile ? 1 : 2,
+              maxLines: isMobile ? 3 : 4,
               textInputAction: TextInputAction.done,
               style: TextStyle(
-                fontSize: 16.5 * scale,
-                height: 1.45,
+                fontSize: (isMobile ? 15 : 16.5) * scale,
+                height: 1.4,
                 color: palette.textPrimary,
               ),
               onChanged: ctrl.setInputText,
@@ -318,69 +401,40 @@ class _TextToSignPanelState extends State<TextToSignPanel> {
                 FocusScope.of(context).unfocus();
                 ctrl.convertAndPlay(value);
               },
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Type a word, sentence or message...',
                 alignLabelWithHint: true,
                 contentPadding: EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 16,
+                  horizontal: isMobile ? 14 : 18,
+                  vertical: isMobile ? 12 : 16,
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Semantics(
-                button: true,
-                label: 'Translate entered text to Indian Sign Language',
-                child: FilledButton.icon(
-                  onPressed: isLoading
-                      ? null
-                      : () {
-                          FocusScope.of(context).unfocus();
-                          ctrl.convertAndPlay(_textController.text);
-                        },
-                  style: FilledButton.styleFrom(
-                    minimumSize: Size(
-                      204,
-                      palette.minTouchTarget < 50 ? 50 : palette.minTouchTarget,
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 22,
-                      vertical: 12,
-                    ),
-                  ),
-                  icon: const Icon(Icons.sign_language_rounded, size: 19),
-                  label: const Text('Translate to Sign'),
-                ),
-              ),
-              Semantics(
-                button: true,
-                label: 'Clear entered text and sequence',
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    _textController.clear();
-                    ctrl.clear();
-                  },
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: Size(100, palette.minTouchTarget),
-                  ),
-                  icon: const Icon(Icons.clear_rounded, size: 18),
-                  label: const Text('Clear'),
-                ),
-              ),
-              Text(
-                'Only validated vocabulary can be translated; word matching is not complete ISL grammar.',
-                style: TextStyle(
-                  fontSize: 12 * scale,
-                  color: palette.textSecondary,
-                ),
-              ),
-            ],
+          SizedBox(height: isMobile ? 10 : 14),
+          if (isMobile && !stackButtons)
+            Row(
+              children: [
+                Expanded(child: translateBtn),
+                const SizedBox(width: 8),
+                clearBtn,
+              ],
+            )
+          else
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [translateBtn, clearBtn],
+            ),
+          const SizedBox(height: 8),
+          Text(
+            'Only validated vocabulary can be translated; word matching is not complete ISL grammar.',
+            style: TextStyle(
+              fontSize: (isMobile ? 11.5 : 12) * scale,
+              height: 1.35,
+              color: palette.textSecondary,
+            ),
           ),
           if (ctrl.isFingerspellingAvailable) ...[
             const SizedBox(height: 8),

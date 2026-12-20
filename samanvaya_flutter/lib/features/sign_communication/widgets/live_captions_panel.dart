@@ -281,8 +281,8 @@ class _LiveCaptionsPanelState extends State<LiveCaptionsPanel> {
               child: Container(
                 constraints: BoxConstraints(
                   minHeight: widget.stackConversationLayout
-                      ? 400
-                      : (isWide ? 360 : (widget.embedded ? 360 : 240)),
+                      ? (MediaQuery.sizeOf(context).width < 600 ? 240 : 400)
+                      : (isWide ? 360 : (widget.embedded ? 280 : 240)),
                 ),
                 padding: const EdgeInsets.all(22),
                 decoration: BoxDecoration(

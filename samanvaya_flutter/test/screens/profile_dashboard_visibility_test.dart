@@ -224,8 +224,20 @@ void main() {
           expect(find.text('Environment & GPS'), findsWidgets);
           expect(find.text('Accessibility'), findsWidgets);
         } else {
-          final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-          expect(bar.destinations, hasLength(3));
+          final bottomNav = find.byKey(const Key('shell_mobile_bottom_nav'));
+          expect(bottomNav, findsOneWidget);
+          expect(
+            find.descendant(of: bottomNav, matching: find.byType(Text)),
+            findsNothing,
+          );
+          expect(
+            find.descendant(of: bottomNav, matching: find.byType(Tooltip)),
+            findsNWidgets(3),
+          );
+          expect(
+            find.byKey(const Key('shell_mobile_header')),
+            findsOneWidget,
+          );
         }
 
         expect(find.text('Live Captions'), findsNothing);
